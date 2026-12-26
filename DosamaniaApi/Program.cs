@@ -2,11 +2,9 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using DosamaniaApi;
 using DosamaniaApi.Data;
-using DosamaniaApi.Health;
 using DosamaniaApi.Hubs;
-using DosamaniaApi.Options;
+using DosamaniaApi.Services;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,22 +19,30 @@ builder.Services.AddControllers()
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
-builder.Services.AddHealthChecks()
-    .AddCheck<DatabaseHealthCheck>("database");
 
 // Database
 builder.Services.AddDbContext<DosamaniaDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Application Services, Repositories, and Options
-builder.Services.AddApplicationServices(builder.Configuration);
+// Application Services
+builder.Services.AddSingleton<IPosRealtimeNotifier, PosRealtimeNotifier>();
+builder.Services.AddScoped<ITableCleanupService, TableCleanupService>();
+builder.Services.AddScoped<ITablesService, TablesService>();
+builder.Services.AddScoped<IOrdersService, OrdersService>();
+builder.Services.AddScoped<IBillsService, BillsService>();
+builder.Services.AddScoped<ICategoriesService, CategoriesService>();
+builder.Services.AddScoped<IExpensesService, ExpensesService>();
+builder.Services.AddScoped<IProductsService, ProductsService>();
+builder.Services.AddScoped<IReportsService, ReportsService>();
+builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
+builder.Services.AddScoped<IUpiQrCodesService, UpiQrCodesService>();
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddHostedService<TableAutoReleaseHostedService>();
 
 // JWT Authentication & Authorization
-var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
-if (string.IsNullOrWhiteSpace(jwtOptions.Key))
-{
-    throw new InvalidOperationException("JWT signing key is not configured under 'Jwt:Key'.");
-}
+var jwtKey = builder.Configuration["Jwt:Key"] ?? "DosamaniaSuperSecretKeyForJwtAuthentication2026!#SecureTokenKey";
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "DosamaniaApi";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "DosamaniaApp";
 
 builder.Services.AddAuthentication(options =>
 {
@@ -50,11 +56,11 @@ builder.Services.AddAuthentication(options =>
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
-        ValidIssuer = jwtOptions.Issuer,
+        ValidIssuer = jwtIssuer,
         ValidateAudience = true,
-        ValidAudience = jwtOptions.Audience,
+        ValidAudience = jwtAudience,
         ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
     };
@@ -75,20 +81,30 @@ builder.Services.AddAuthentication(options =>
 });
 builder.Services.AddAuthorization();
 
-// CORS - allow configured Angular origins and private LAN origins with SignalR credentials
+// CORS - allow configured Angular origins (and Dev Tunnels origins in Development) with SignalR credentials
+const string devTunnelsWildcardOrigin = "https://*.devtunnels.ms";
 var configuredOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+var devTunnelOrigins = builder.Environment.IsDevelopment()
+    ? builder.Configuration.GetSection("Cors:DevTunnelOrigins").Get<string[]>() ?? []
+    : [];
 
 var allowedOrigins = configuredOrigins
+    .Concat(devTunnelOrigins)
     .Select(origin => origin.Trim().TrimEnd('/'))
-    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Where(origin => !string.IsNullOrWhiteSpace(origin)
+        && !origin.Equals(devTunnelsWildcardOrigin, StringComparison.OrdinalIgnoreCase))
     .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+var allowDevTunnelsWildcard = builder.Environment.IsDevelopment()
+    && devTunnelOrigins.Any(origin =>
+        origin.Trim().TrimEnd('/').Equals(devTunnelsWildcardOrigin, StringComparison.OrdinalIgnoreCase));
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowAngular", policy =>
     {
         policy.SetIsOriginAllowed(origin =>
-                  IsAllowedCorsOrigin(origin, allowedOrigins))
+                  IsAllowedCorsOrigin(origin, allowedOrigins, allowDevTunnelsWildcard))
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -120,14 +136,17 @@ app.MapHub<PosHub>("/hubs/pos");
 app.Run();
 
 /// <summary>
-/// Checks whether an incoming CORS origin matches the configured allowlist or a private LAN origin.
+/// Checks whether an incoming CORS origin matches the configured allowlist or,
+/// when explicitly enabled in Development, an HTTPS Microsoft Dev Tunnels subdomain.
 /// </summary>
 /// <param name="origin">The HTTP Origin header value sent by the browser.</param>
 /// <param name="allowedOrigins">Normalized explicit origins loaded from configuration.</param>
+/// <param name="allowDevTunnelsWildcard">True only in Development when <c>https://*.devtunnels.ms</c> is configured in <c>Cors:DevTunnelOrigins</c>.</param>
 /// <returns><c>true</c> if the origin is allowed; otherwise, <c>false</c>.</returns>
 static bool IsAllowedCorsOrigin(
     string? origin,
-    HashSet<string> allowedOrigins)
+    HashSet<string> allowedOrigins,
+    bool allowDevTunnelsWildcard)
 {
     if (string.IsNullOrWhiteSpace(origin))
     {
@@ -145,7 +164,21 @@ static bool IsAllowedCorsOrigin(
         return false;
     }
 
-    return IsPrivateLanOrigin(uri);
+    if (IsPrivateLanOrigin(uri))
+    {
+        return true;
+    }
+
+    if (!allowDevTunnelsWildcard)
+    {
+        return false;
+    }
+
+    return Uri.TryCreate(normalizedOrigin, UriKind.Absolute, out var uri)
+        && uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+    return uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+        && uri.IsDefaultPort
+        && uri.Host.EndsWith(".devtunnels.ms", StringComparison.OrdinalIgnoreCase);
 }
 
 static bool IsPrivateLanOrigin(Uri uri)
