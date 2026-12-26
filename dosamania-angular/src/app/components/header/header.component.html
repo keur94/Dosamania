@@ -1,0 +1,269 @@
+<!-- Mobile (< 768px) & Tablet (768px-1023px) Top Header -->
+<header
+  id="mobileHeader"
+  class="lg:hidden relative w-full shrink-0 bg-surface/95 backdrop-blur-md border-b border-outline-variant shadow-xs z-50 flex flex-col transition-colors safe-top select-none overflow-hidden">
+
+  <div class="min-h-14 md:min-h-16 flex items-center justify-between gap-2 px-2 sm:px-3 md:px-4">
+    <!-- Left: Tablet Rail Toggle + Brand + Active Shift & Branch Status -->
+    <div class="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+      <!-- Tablet (768px-1023px) Collapsible Rail Visibility Toggle (48x48px) -->
+      <button
+        id="tabletHeaderRailToggleBtn"
+        type="button"
+        (click)="nav.toggleTabletRailVisibility()"
+        [attr.aria-expanded]="nav.tabletRailMode() !== 'collapsed'"
+        aria-controls="appSidebar"
+        aria-label="Toggle navigation rail"
+        title="Show or hide navigation rail"
+        class="hidden md:flex w-12 h-12 shrink-0 rounded-xl text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer items-center justify-center active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <app-icon name="panel-left" [size]="20"></app-icon>
+      </button>
+
+      <!-- Brand / Page Indicator -->
+      <div class="flex items-center gap-2 min-w-0 px-1">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-primary to-emerald-600 text-on-primary flex items-center justify-center shadow-xs shrink-0">
+          <app-icon name="brand" [size]="18"></app-icon>
+        </div>
+        <div class="flex flex-col min-w-0">
+          <span class="font-extrabold text-xs sm:text-sm tracking-tight leading-none text-on-surface truncate">Dosamania</span>
+          <span class="text-[10px] font-black uppercase tracking-wider text-primary truncate mt-0.5">{{ pageTitle() }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Actions (All >= 48px x 48px touch targets) -->
+    <div class="flex items-center gap-1 shrink-0">
+      @if (isPosRoute()) {
+        <button
+          id="mobileSearchToggleBtn"
+          type="button"
+          (click)="toggleMobileSearch()"
+          [attr.aria-expanded]="showMobileSearch()"
+          class="w-12 h-12 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer flex items-center justify-center active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          [class.text-primary]="showMobileSearch() || api.searchQuery()"
+          aria-label="Toggle search">
+          <app-icon name="search" [size]="20"></app-icon>
+        </button>
+      }
+
+      <!-- Tablet Billing Quick Jump (48x48) -->
+      @if (auth.canAccessRoute('billing')) {
+        <a
+          routerLink="/billing"
+          aria-label="Billing & Cashier, {{ metrics.pendingBillingCount() }} pending bills"
+          title="Billing & Cashier"
+          class="hidden md:flex relative w-12 h-12 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <app-icon name="billing" [size]="20"></app-icon>
+          @if (metrics.pendingBillingCount() > 0) {
+            <span class="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-blue-500 text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+              {{ metrics.pendingBillingCount() }}
+            </span>
+          }
+        </a>
+      }
+
+      <!-- Dark/Light Theme Toggle (48x48) -->
+      <button
+        type="button"
+        (click)="theme.toggleTheme()"
+        [title]="theme.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+        [attr.aria-pressed]="theme.isDark()"
+        class="w-12 h-12 rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer flex items-center justify-center active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        aria-label="Toggle dark/light mode">
+        <span [class.text-amber-400]="theme.isDark()" [class.text-amber-600]="!theme.isDark()">
+          <app-icon [name]="theme.isDark() ? 'moon' : 'sun'" [size]="20"></app-icon>
+        </span>
+      </button>
+
+      <!-- Mobile / Tablet Logout (48x48) -->
+      @if (auth.currentUser(); as user) {
+        <button
+          id="mobileHeaderLogoutBtn"
+          type="button"
+          (click)="auth.logout()"
+          title="Sign Out ({{ user.username }})"
+          class="w-12 h-12 rounded-xl text-on-surface-variant hover:text-error hover:bg-error-container/30 transition-colors cursor-pointer flex items-center justify-center active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
+          aria-label="Logout">
+          <app-icon name="logout" [size]="20"></app-icon>
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- Expandable Mobile Search Bar for POS (in-flow so it never covers POS table bar) -->
+  @if (isPosRoute() && showMobileSearch()) {
+    <div class="bg-surface border-t border-outline-variant/60 p-2 px-3">
+      <div class="min-h-[48px] flex items-center bg-surface-container-low rounded-xl px-3 border border-outline-variant focus-within:border-primary">
+        <span class="text-on-surface-variant mr-2 flex items-center">
+          <app-icon name="search" [size]="18"></app-icon>
+        </span>
+        <input
+          #mobileSearchInput
+          id="posMobileSearchInput"
+          [value]="api.searchQuery()"
+          (input)="onSearchInput($event)"
+          (keydown.enter)="mobileSearchInput.blur()"
+          (keydown.escape)="mobileSearchInput.blur()"
+          enterkeyhint="done"
+          inputmode="search"
+          class="bg-transparent border-none outline-none text-xs font-medium text-on-surface w-full min-h-[44px] focus:outline-none placeholder:text-on-surface-variant/70"
+          placeholder="Search dishes (e.g. Mysore, Paneer)..."
+          type="text"
+          aria-label="Search dishes"
+        />
+        @if (api.searchQuery()) {
+          <button
+            type="button"
+            (click)="clearSearch(mobileSearchInput)"
+            class="w-12 h-12 -mr-1 text-on-surface-variant hover:text-on-surface flex items-center justify-center rounded-xl active:scale-90 cursor-pointer"
+            aria-label="Clear search">
+            <app-icon name="close" [size]="18"></app-icon>
+          </button>
+        }
+        <button
+          type="button"
+          (click)="dismissKeyboard(mobileSearchInput)"
+          class="w-12 h-12 -mr-2 text-on-surface-variant hover:text-primary border-l border-outline-variant/40 ml-1 active:scale-90 flex items-center justify-center cursor-pointer"
+          title="Done / Hide Keyboard"
+          aria-label="Hide keyboard">
+          <app-icon name="chevron-left" [size]="18"></app-icon>
+        </button>
+      </div>
+    </div>
+  }
+</header>
+
+<!-- Laptop & Desktop Header (1024px+): Persistent Top Quick-Search Bar + Shift/Branch + Controls -->
+<header
+  id="desktopHeader"
+  class="hidden lg:flex justify-between items-center gap-4 px-5 xl:px-7 w-full h-16 shrink-0 bg-surface/95 backdrop-blur-md border-b border-outline-variant shadow-xs z-30 transition-colors duration-200">
+
+  <!-- Top Quick-Search Bar (Always available on Laptop 1024px+) -->
+  <div id="quickSearchWrapper" class="relative flex-1 max-w-lg">
+    <div class="min-h-[48px] flex items-center bg-surface-container-low rounded-xl px-3 border border-outline-variant focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all shadow-2xs">
+      <span class="text-on-surface-variant mr-2.5 flex items-center">
+        <app-icon name="search" [size]="18"></app-icon>
+      </span>
+      <input
+        #desktopSearchInput
+        id="posSearchInput"
+        [value]="isPosRoute() ? api.searchQuery() : quickSearchText()"
+        (input)="onDesktopQuickSearchInput($event)"
+        (focus)="openQuickSearch()"
+        (keydown)="onQuickSearchKeydown($event)"
+        class="bg-transparent border-none outline-none text-xs font-medium text-on-surface w-full min-h-[44px] focus:outline-none placeholder:text-on-surface-variant/75"
+        [placeholder]="isPosRoute() ? 'Quick search menu, tables, or pages...' : 'Quick search pages, tables, dishes...'"
+        type="text"
+        role="combobox"
+        [attr.aria-expanded]="isQuickSearchOpen()"
+        aria-controls="quickSearchListbox"
+        aria-label="Quick search"
+      />
+      @if (quickSearchText() || (isPosRoute() && api.searchQuery())) {
+        <button
+          type="button"
+          (click)="clearSearch(desktopSearchInput)"
+          aria-label="Clear quick search"
+          class="w-12 h-12 -mr-2 rounded-xl text-on-surface-variant hover:text-on-surface flex items-center justify-center cursor-pointer">
+          <app-icon name="close" [size]="16"></app-icon>
+        </button>
+      } @else {
+        <kbd class="hidden xl:inline-flex items-center px-2 py-1 rounded-md border border-outline-variant bg-surface text-[10px] font-bold text-on-surface-variant tabular-nums shrink-0">
+          Ctrl+K
+        </kbd>
+      }
+    </div>
+
+    <!-- Quick-Search Command Results Dropdown -->
+    @if (isQuickSearchOpen() && quickSearchResults().length > 0) {
+      <div
+        id="quickSearchListbox"
+        role="listbox"
+        class="absolute left-0 right-0 top-[calc(100%+6px)] bg-surface border border-outline-variant rounded-2xl shadow-2xl overflow-hidden z-50 max-h-96 overflow-y-auto p-1.5 flex flex-col gap-1">
+        @for (result of quickSearchResults(); track result.id; let idx = $index) {
+          <button
+            type="button"
+            role="option"
+            [attr.aria-selected]="highlightedIndex() === idx"
+            (mousedown)="executeQuickResult(result)"
+            [class]="highlightedIndex() === idx
+              ? 'bg-primary/15 text-on-surface border-primary/30'
+              : 'hover:bg-surface-container-high text-on-surface border-transparent'"
+            class="w-full min-h-[48px] px-3 py-2 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors cursor-pointer">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-8 h-8 rounded-lg bg-surface-container-low border border-outline-variant/60 flex items-center justify-center text-primary shrink-0">
+                <app-icon [name]="result.icon" [size]="17"></app-icon>
+              </span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-on-surface truncate">{{ result.title }}</div>
+                <div class="text-[11px] text-on-surface-variant truncate">{{ result.subtitle }}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="px-2 py-0.5 rounded-md bg-surface-container-low border border-outline-variant/60 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
+                {{ result.category }}
+              </span>
+              @if (result.shortcutHint) {
+                <kbd class="px-1.5 py-0.5 rounded border border-outline-variant bg-surface text-[10px] font-bold text-on-surface-variant tabular-nums">
+                  {{ result.shortcutHint }}
+                </kbd>
+              }
+            </div>
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Right Controls (All targets >= 48px x 48px) -->
+  <div class="flex items-center gap-2 shrink-0">
+    <!-- Theme Toggle Button (>= 48x48px) -->
+    <button
+      id="themeToggleBtn"
+      type="button"
+      (click)="theme.toggleTheme()"
+      [title]="theme.isDark() ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+      [attr.aria-pressed]="theme.isDark()"
+      class="min-h-[48px] min-w-[48px] flex items-center gap-2 px-3.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high transition-colors text-xs font-bold text-on-surface cursor-pointer shadow-2xs active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      <span [class.text-amber-400]="theme.isDark()" [class.text-amber-600]="!theme.isDark()" class="flex items-center">
+        <app-icon [name]="theme.isDark() ? 'moon' : 'sun'" [size]="18"></app-icon>
+      </span>
+      <span class="text-[11px] uppercase tracking-wide">{{ theme.isDark() ? 'Dark' : 'Light' }}</span>
+    </button>
+
+    <!-- Pending Bills Queue (>= 48x48px) -->
+    @if (auth.canAccessRoute('billing')) {
+      <a
+        routerLink="/billing"
+        [attr.aria-label]="'Pending bills: ' + metrics.pendingBillingCount() + ' awaiting payment'"
+        title="Billing & Cashier Queue"
+        class="relative min-h-[48px] min-w-[48px] px-3 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <app-icon name="bell" [size]="18"></app-icon>
+        @if (metrics.pendingBillingCount() > 0) {
+          <span class="px-1.5 py-0.5 rounded-full bg-blue-500 text-white text-[11px] font-black tabular-nums leading-none">
+            {{ metrics.pendingBillingCount() }}
+          </span>
+        }
+      </a>
+    }
+
+    <!-- User Profile & Logout (>= 48x48px) -->
+    @if (auth.currentUser(); as user) {
+      <div class="flex items-center gap-2 pl-2.5 border-l border-outline-variant">
+        <div class="flex flex-col text-right max-w-[110px] xl:max-w-[160px]">
+          <span id="desktopHeaderUsername" class="text-xs font-bold text-on-surface leading-tight truncate">{{ user.username }}</span>
+          <span id="desktopHeaderRole" class="text-[10px] font-black uppercase tracking-wider text-primary truncate">{{ user.role }}</span>
+        </div>
+        <button
+          id="headerLogoutBtn"
+          type="button"
+          (click)="auth.logout()"
+          title="Sign Out"
+          class="w-12 h-12 rounded-xl text-on-surface-variant hover:text-error hover:bg-error-container/30 transition-colors cursor-pointer active:scale-95 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
+          aria-label="Logout">
+          <app-icon name="logout" [size]="20"></app-icon>
+        </button>
+      </div>
+    }
+  </div>
+</header>

@@ -1,0 +1,191 @@
+<div class="flex-1 min-h-0 overflow-y-auto bg-background p-3 sm:p-5 lg:p-6 flex flex-col gap-4 overscroll-contain">
+  <!-- KDS Top Bar -->
+  <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface border border-outline-variant rounded-2xl p-3 sm:p-4 shadow-sm">
+    <div class="flex items-center gap-3">
+      <div class="w-12 h-12 rounded-xl bg-primary/15 text-primary border border-primary/25 flex items-center justify-center shrink-0">
+        <app-icon name="kds" [size]="24"></app-icon>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="text-lg sm:text-xl font-extrabold text-on-surface tracking-tight">Kitchen Display System</h2>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+            {{ activeTicketsCount() }} Active
+          </span>
+          @if (urgentTicketsCount() > 0) {
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30">
+              {{ urgentTicketsCount() }} Delayed
+            </span>
+          }
+        </div>
+        <p class="text-xs text-on-surface-variant mt-0.5">Live tickets sorted oldest-first by kitchen wait time</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        (click)="showBumped.set(false); activeFilter.set('all')"
+        [attr.aria-pressed]="!showBumped() && activeFilter() === 'all'"
+        [class]="!showBumped() && activeFilter() === 'all'
+          ? 'bg-primary text-on-primary border-primary font-bold'
+          : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'"
+        class="min-h-[48px] min-w-[48px] px-4 rounded-xl border text-xs transition-colors cursor-pointer flex items-center gap-1.5 tabular-nums">
+        <span>All</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/10 font-extrabold">{{ activeTicketsCount() }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="showBumped.set(false); activeFilter.set('urgent')"
+        [attr.aria-pressed]="!showBumped() && activeFilter() === 'urgent'"
+        [class]="!showBumped() && activeFilter() === 'urgent'
+          ? 'bg-red-600 text-white border-red-600 font-bold'
+          : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'"
+        class="min-h-[48px] min-w-[48px] px-4 rounded-xl border text-xs transition-colors cursor-pointer flex items-center gap-1.5 tabular-nums">
+        <span>Urgent</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/10 font-extrabold">{{ urgentTicketsCount() }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="showBumped.set(false); activeFilter.set('dinein')"
+        [attr.aria-pressed]="!showBumped() && activeFilter() === 'dinein'"
+        [class]="!showBumped() && activeFilter() === 'dinein'
+          ? 'bg-primary text-on-primary border-primary font-bold'
+          : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'"
+        class="min-h-[48px] min-w-[48px] px-4 rounded-xl border text-xs transition-colors cursor-pointer">
+        Dine-In
+      </button>
+
+      <button
+        type="button"
+        (click)="showBumped.set(false); activeFilter.set('takeaway')"
+        [attr.aria-pressed]="!showBumped() && activeFilter() === 'takeaway'"
+        [class]="!showBumped() && activeFilter() === 'takeaway'
+          ? 'bg-primary text-on-primary border-primary font-bold'
+          : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'"
+        class="min-h-[48px] min-w-[48px] px-4 rounded-xl border text-xs transition-colors cursor-pointer">
+        Takeaway
+      </button>
+
+      <button
+        type="button"
+        (click)="showBumped.update(v => !v)"
+        [attr.aria-pressed]="showBumped()"
+        [class]="showBumped()
+          ? 'bg-blue-600 text-white border-blue-600 font-bold'
+          : 'bg-surface-container-low text-on-surface-variant border-outline-variant hover:text-on-surface'"
+        class="min-h-[48px] min-w-[48px] px-4 rounded-xl border text-xs transition-colors cursor-pointer flex items-center gap-1.5 tabular-nums">
+        <span>Ready / Bumped</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/10 font-extrabold">{{ bumpedTicketsCount() }}</span>
+      </button>
+
+      <button
+        type="button"
+        (click)="refresh()"
+        class="min-h-[48px] min-w-[48px] px-4 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-on-surface text-xs font-bold transition-colors cursor-pointer">
+        Sync
+      </button>
+    </div>
+  </div>
+
+  <!-- Tickets Grid -->
+  @if (filteredTickets().length === 0) {
+    <div class="flex-1 flex flex-col items-center justify-center bg-surface border border-outline-variant rounded-2xl p-8 text-center">
+      <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-3">
+        <app-icon name="check" [size]="28"></app-icon>
+      </div>
+      <h3 class="text-base font-bold text-on-surface">
+        {{ showBumped() ? 'No bumped tickets yet' : 'Kitchen Queue Clear' }}
+      </h3>
+      <p class="text-xs text-on-surface-variant mt-1 max-w-sm">
+        {{ showBumped()
+          ? 'Tickets marked Ready from the active queue will appear here for recall.'
+          : 'New KOT tickets sent from POS or Floor Map will appear automatically sorted by wait time.' }}
+      </p>
+    </div>
+  } @else {
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      @for (ticket of filteredTickets(); track ticket.order.id) {
+        <article
+          class="bg-surface border rounded-2xl overflow-hidden shadow-sm flex flex-col justify-between"
+          [class.border-red-500]="ticket.urgency === 'delayed' && !ticket.isBumped"
+          [class.border-amber-500]="ticket.urgency === 'warning' && !ticket.isBumped"
+          [class.border-outline-variant]="ticket.urgency === 'ontime' || ticket.isBumped">
+          <!-- Urgency Header -->
+          <div
+            class="px-4 py-3 flex items-center justify-between gap-2 border-b border-outline-variant/60"
+            [class.bg-red-500/15]="ticket.urgency === 'delayed' && !ticket.isBumped"
+            [class.text-red-700]="ticket.urgency === 'delayed' && !ticket.isBumped"
+            [class.dark:text-red-300]="ticket.urgency === 'delayed' && !ticket.isBumped"
+            [class.bg-amber-500/15]="ticket.urgency === 'warning' && !ticket.isBumped"
+            [class.text-amber-800]="ticket.urgency === 'warning' && !ticket.isBumped"
+            [class.dark:text-amber-300]="ticket.urgency === 'warning' && !ticket.isBumped"
+            [class.bg-emerald-500/10]="ticket.urgency === 'ontime' && !ticket.isBumped"
+            [class.text-emerald-800]="ticket.urgency === 'ontime' && !ticket.isBumped"
+            [class.dark:text-emerald-300]="ticket.urgency === 'ontime' && !ticket.isBumped"
+            [class.bg-surface-container-low]="ticket.isBumped">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-black text-sm tabular-nums">#{{ padId(ticket.order.id) }}</span>
+                <span class="font-bold text-xs truncate">{{ ticket.order.tableName || 'Takeaway' }}</span>
+              </div>
+              <div class="flex items-center gap-1 text-[11px] font-bold mt-0.5">
+                <app-icon [name]="ticket.urgency === 'delayed' ? 'alert' : 'clock'" [size]="13"></app-icon>
+                <span>{{ ticket.isBumped ? 'Ready' : ticket.urgencyLabel }}</span>
+              </div>
+            </div>
+
+            <div class="px-2.5 py-1 rounded-lg bg-surface/90 border border-outline-variant text-on-surface font-black text-sm tabular-nums shrink-0">
+              {{ ticket.elapsedFormatted }}
+            </div>
+          </div>
+
+          <!-- Items List -->
+          <ul class="p-4 flex-1 flex flex-col gap-2.5">
+            @for (item of ticket.order.items; track item.id) {
+              <li class="flex items-start justify-between gap-2 pb-2 border-b border-outline-variant/40 last:border-b-0 last:pb-0">
+                <div class="min-w-0">
+                  <div class="flex items-baseline gap-2">
+                    <span class="inline-flex items-center justify-center min-w-[26px] px-1.5 py-0.5 rounded-md bg-surface-container-high text-on-surface font-black text-xs tabular-nums">
+                      {{ item.quantity }}×
+                    </span>
+                    <span class="text-sm font-semibold text-on-surface">{{ item.productName }}</span>
+                    @if (item.isParcel) {
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-500/15 text-blue-700 dark:text-blue-300">Parcel</span>
+                    }
+                  </div>
+                  @if (item.note) {
+                    <p class="mt-1 ml-8 text-xs font-extrabold text-amber-700 dark:text-amber-300">
+                      Note: {{ item.note }}
+                    </p>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+
+          <!-- 1-Tap Bump / Recall Footer -->
+          <div class="p-3 bg-surface-container-low border-t border-outline-variant/60">
+            @if (!ticket.isBumped) {
+              <button
+                type="button"
+                (click)="bumpTicket(ticket)"
+                class="w-full min-h-[48px] px-4 rounded-xl bg-primary text-on-primary font-extrabold text-sm flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer">
+                <app-icon name="check" [size]="18"></app-icon>
+                <span>Bump / Ready</span>
+              </button>
+            } @else {
+              <button
+                type="button"
+                (click)="restoreTicket(ticket)"
+                class="w-full min-h-[48px] px-4 rounded-xl bg-surface border border-outline-variant text-on-surface font-bold text-sm flex items-center justify-center gap-2 hover:bg-surface-container-high transition-colors cursor-pointer">
+                <span>Recall Ticket</span>
+              </button>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>

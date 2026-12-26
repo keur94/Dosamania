@@ -1,0 +1,32 @@
+services:
+  api:
+    image: dosamania-api:latest
+    build:
+      context: ./DosamaniaApi
+      dockerfile: Dockerfile
+    container_name: dosamania-api
+    ports:
+      - "5000:5000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: http://+:5000
+      ConnectionStrings__DefaultConnection: ${DB_CONNECTION_STRING:-Server=host.docker.internal,1433;Database=DosamaniaDB;User Id=sa;Password=Keyur@28182818;TrustServerCertificate=True;Encrypt=False;IPAddressPreference=IPv4First;}
+      Jwt__Key: ${JWT_KEY:-DosamaniaSuperSecretKeyForJwtAuthentication2026!#SecureTokenKey}
+      Jwt__Issuer: ${JWT_ISSUER:-DosamaniaApi}
+      Jwt__Audience: ${JWT_AUDIENCE:-DosamaniaApp}
+      Jwt__DurationInDays: ${JWT_DURATION_DAYS:-1}
+    restart: unless-stopped
+
+  web:
+    image: dosamania-web:latest
+    build:
+      context: ./dosamania-angular
+      dockerfile: Dockerfile
+    container_name: dosamania-web
+    ports:
+      - "4200:80"
+    depends_on:
+      - api
+    restart: unless-stopped

@@ -1,0 +1,524 @@
+<div class="p-3 sm:p-5 lg:p-8 h-full overflow-y-auto bg-background w-full flex flex-col gap-4 sm:gap-6 pb-6 lg:pb-8 touch-pan-y overscroll-y-contain">
+
+      <!-- Header & Date Range Filter Toolbar -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-6 shadow-xs">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="material-symbols-outlined text-primary text-xl sm:text-2xl">analytics</span>
+            <h2 class="text-xl sm:text-2xl md:text-3xl font-black text-on-surface tracking-tight">Billing & Expense Analytics</h2>
+            <span class="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+              Executive
+            </span>
+          </div>
+          <p class="text-on-surface-variant text-xs font-medium">
+            Track daily revenue, dine-in vs takeaway performance, trending menu dishes, and itemized business expenses.
+          </p>
+        </div>
+
+        <!-- Date Range Controls -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
+          <!-- Preset Buttons -->
+          <div class="bg-surface-container-low p-1 rounded-xl flex items-center gap-1 border border-outline-variant/60 overflow-x-auto pb-1 sm:pb-1 touch-pan-x shrink-0">
+            <button
+              id="presetTodayBtn"
+              (click)="applyPreset('today')"
+              [class]="activePreset() === 'today'
+                ? 'bg-primary text-on-primary font-black shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'"
+              class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap">
+              Today
+            </button>
+            <button
+              id="presetYesterdayBtn"
+              (click)="applyPreset('yesterday')"
+              [class]="activePreset() === 'yesterday'
+                ? 'bg-primary text-on-primary font-black shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'"
+              class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap">
+              Yesterday
+            </button>
+            <button
+              id="presetWeekBtn"
+              (click)="applyPreset('week')"
+              [class]="activePreset() === 'week'
+                ? 'bg-primary text-on-primary font-black shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'"
+              class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap">
+              7 Days
+            </button>
+            <button
+              id="presetMonthBtn"
+              (click)="applyPreset('month')"
+              [class]="activePreset() === 'month'
+                ? 'bg-primary text-on-primary font-black shadow-xs'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'"
+              class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap">
+              Month
+            </button>
+          </div>
+
+          <!-- Date Pickers -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+            <div class="flex items-center gap-1.5 bg-surface-container-low border border-outline-variant/60 rounded-xl px-2.5 sm:px-3 py-1.5 shadow-xs shrink-0">
+              <span class="text-[10px] font-extrabold uppercase text-on-surface-variant">From</span>
+              <input
+                id="filterStartDate"
+                type="date"
+                [(ngModel)]="startDate"
+                (change)="onCustomDateChange()"
+                class="bg-transparent border-0 p-0 text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer" />
+            </div>
+
+            <div class="flex items-center gap-1.5 bg-surface-container-low border border-outline-variant/60 rounded-xl px-2.5 sm:px-3 py-1.5 shadow-xs shrink-0">
+              <span class="text-[10px] font-extrabold uppercase text-on-surface-variant">To</span>
+              <input
+                id="filterEndDate"
+                type="date"
+                [(ngModel)]="endDate"
+                (change)="onCustomDateChange()"
+                class="bg-transparent border-0 p-0 text-xs font-bold text-on-surface focus:ring-0 focus:outline-none cursor-pointer" />
+            </div>
+
+            <button
+              id="refreshReportBtn"
+              (click)="loadReport()"
+              class="px-3 py-2 bg-primary text-on-primary rounded-xl font-bold text-xs hover:bg-emerald-600 active:scale-95 transition-all flex items-center gap-1 shadow-xs cursor-pointer shrink-0"
+              title="Reload Analytics">
+              <span class="material-symbols-outlined text-[16px]">refresh</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      @if (report(); as rep) {
+        <!-- Top Metrics Row -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          <!-- Total Revenue -->
+          <div class="bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+              <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-on-surface-variant">Total Revenue</span>
+              <span class="p-1 sm:p-1.5 rounded-lg bg-primary/10 text-primary material-symbols-outlined text-[16px] sm:text-[18px]">payments</span>
+            </div>
+            <div>
+              <h3 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-primary tracking-tight">₹{{ rep.totalRevenue.toFixed(2) }}</h3>
+              <p class="text-[10px] sm:text-xs text-on-surface-variant mt-0.5 sm:mt-1">{{ rep.totalBillsCount }} Bills ({{ rep.paidBillsCount }} Paid)</p>
+            </div>
+          </div>
+
+          <!-- Dine-In Revenue -->
+          <div class="bg-surface-container-lowest border border-blue-500/20 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+              <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-blue-500">Dine-In Total</span>
+              <span class="p-1 sm:p-1.5 rounded-lg bg-blue-500/10 text-blue-500 material-symbols-outlined text-[16px] sm:text-[18px]">table_restaurant</span>
+            </div>
+            <div>
+              <h3 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-blue-500 tracking-tight">₹{{ rep.dineInRevenue.toFixed(2) }}</h3>
+              <p class="text-[10px] sm:text-xs text-on-surface-variant mt-0.5 sm:mt-1">{{ rep.dineInOrdersCount }} orders • {{ getPercent(rep.dineInRevenue, rep.totalRevenue) }}%</p>
+            </div>
+          </div>
+
+          <!-- Takeaway Revenue -->
+          <div class="bg-surface-container-lowest border border-amber-500/20 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+              <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-500">Takeaway Total</span>
+              <span class="p-1 sm:p-1.5 rounded-lg bg-amber-500/10 text-amber-500 material-symbols-outlined text-[16px] sm:text-[18px]">shopping_bag</span>
+            </div>
+            <div>
+              <h3 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-amber-500 tracking-tight">₹{{ rep.takeawayRevenue.toFixed(2) }}</h3>
+              <p class="text-[10px] sm:text-xs text-on-surface-variant mt-0.5 sm:mt-1">{{ rep.takeawayOrdersCount }} orders • {{ getPercent(rep.takeawayRevenue, rep.totalRevenue) }}%</p>
+            </div>
+          </div>
+
+          <!-- Total Expenses -->
+          <div class="bg-surface-container-lowest border border-rose-500/20 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+              <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-rose-500">Expenses</span>
+              <span class="p-1 sm:p-1.5 rounded-lg bg-rose-500/10 text-rose-500 material-symbols-outlined text-[16px] sm:text-[18px]">receipt_long</span>
+            </div>
+            <div>
+              <h3 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-rose-500 tracking-tight">₹{{ rep.totalExpenses.toFixed(2) }}</h3>
+              <p class="text-[10px] sm:text-xs text-on-surface-variant mt-0.5 sm:mt-1">{{ rep.expenses.length }} entries</p>
+            </div>
+          </div>
+
+          <!-- Net Profit -->
+          <div class="col-span-2 sm:col-span-1 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+              <span class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-on-surface-variant">Net Margin</span>
+              <span class="p-1 sm:p-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 material-symbols-outlined text-[16px] sm:text-[18px]">trending_up</span>
+            </div>
+            <div>
+              <h3 class="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight"
+                  [class]="rep.netProfit >= 0 ? 'text-primary' : 'text-rose-500'">
+                ₹{{ rep.netProfit.toFixed(2) }}
+              </h3>
+              <p class="text-[10px] sm:text-xs font-bold mt-0.5 sm:mt-1" [class]="rep.netProfit >= 0 ? 'text-primary' : 'text-rose-500'">
+                {{ rep.netProfit >= 0 ? 'Profitable' : 'Deficit' }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dine-in vs Takeaway Comparative Bar -->
+        <div class="bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-5 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h4 class="text-sm font-bold text-on-surface flex items-center gap-2">
+              <span class="material-symbols-outlined text-primary text-[18px]">pie_chart</span>
+              Channel Breakdown (Dine-In vs Takeaway)
+            </h4>
+            <div class="flex items-center gap-4 text-xs font-semibold">
+              <span class="flex items-center gap-1.5 text-blue-500">
+                <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                Dine-In: ₹{{ rep.dineInRevenue.toFixed(0) }} ({{ getPercent(rep.dineInRevenue, rep.totalRevenue) }}%)
+              </span>
+              <span class="flex items-center gap-1.5 text-amber-500">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                Takeaway: ₹{{ rep.takeawayRevenue.toFixed(0) }} ({{ getPercent(rep.takeawayRevenue, rep.totalRevenue) }}%)
+              </span>
+            </div>
+          </div>
+
+          <div class="w-full bg-surface-container-high rounded-full h-3 overflow-hidden flex">
+            <div
+              class="bg-blue-500 h-full transition-all duration-500"
+              [style.width.%]="getPercent(rep.dineInRevenue, rep.totalRevenue)"
+              [title]="'Dine-In: ' + getPercent(rep.dineInRevenue, rep.totalRevenue) + '%'"></div>
+            <div
+              class="bg-amber-500 h-full transition-all duration-500"
+              [style.width.%]="getPercent(rep.takeawayRevenue, rep.totalRevenue)"
+              [title]="'Takeaway: ' + getPercent(rep.takeawayRevenue, rep.totalRevenue) + '%'"></div>
+          </div>
+        </div>
+
+        <!-- Main Content Grid: Daily Breakdown & Trending Dishes -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+
+          <!-- Left / Main: Daily Bills Breakdown Table (7 cols on XL) -->
+          <div class="xl:col-span-7 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-6 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-lg font-bold text-on-surface flex items-center gap-2">
+                  <span class="material-symbols-outlined text-primary">calendar_view_day</span>
+                  Daily Bill Totals & Channel Breakdown
+                </h3>
+                <p class="text-xs text-on-surface-variant">Day-by-day revenue, dine-in, takeaway, and expenses</p>
+              </div>
+              <span class="text-xs font-semibold px-2.5 py-1 bg-surface-container-high text-on-surface-variant rounded-lg">
+                {{ activeDailyRows().length }} days with activity
+              </span>
+            </div>
+
+            <div class="overflow-x-auto flex-1 -mx-2 px-2">
+              <table class="w-full text-left text-xs min-w-[560px]">
+                <thead>
+                  <tr class="border-b border-outline-variant/40 text-on-surface-variant uppercase font-bold text-[10px] tracking-wider">
+                    <th class="pb-3 px-2">Date</th>
+                    <th class="pb-3 px-2 text-right">Total Rev</th>
+                    <th class="pb-3 px-2 text-right text-blue-500">Dine-In</th>
+                    <th class="pb-3 px-2 text-right text-amber-500">Takeaway</th>
+                    <th class="pb-3 px-2 text-right text-rose-500">Expenses</th>
+                    <th class="pb-3 px-2 text-right">Net Profit</th>
+                    <th class="pb-3 px-2 text-center">Bills</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline-variant/20">
+                  @for (row of activeDailyRows(); track row.date) {
+                    <tr class="hover:bg-surface-container/50 transition-colors">
+                      <td class="py-3 px-2 font-semibold text-on-surface">
+                        {{ formatDate(row.date) }}
+                      </td>
+                      <td class="py-3 px-2 text-right font-bold text-primary">
+                        ₹{{ row.totalRevenue.toFixed(2) }}
+                      </td>
+                      <td class="py-3 px-2 text-right font-medium text-blue-500">
+                        ₹{{ row.dineInRevenue.toFixed(2) }}
+                      </td>
+                      <td class="py-3 px-2 text-right font-medium text-amber-500">
+                        ₹{{ row.takeawayRevenue.toFixed(2) }}
+                      </td>
+                      <td class="py-3 px-2 text-right font-medium text-rose-500">
+                        ₹{{ row.totalExpenses.toFixed(2) }}
+                      </td>
+                      <td class="py-3 px-2 text-right font-bold"
+                          [class]="row.netProfit >= 0 ? 'text-emerald-500' : 'text-rose-500'">
+                        ₹{{ row.netProfit.toFixed(2) }}
+                      </td>
+                      <td class="py-3 px-2 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-high text-on-surface">
+                          {{ row.totalBills }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                  @if (activeDailyRows().length === 0) {
+                    <tr>
+                      <td colspan="7" class="py-8 text-center text-on-surface-variant">
+                        <span class="material-symbols-outlined text-3xl mb-1 text-on-surface-variant/40">event_busy</span>
+                        <p class="text-sm font-semibold">No bills or orders recorded for this date range.</p>
+                        <p class="text-xs">Adjust your date range or create new bills at the POS.</p>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Right: Most Trending Menu Items (5 cols on XL) -->
+          <div class="xl:col-span-5 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-6 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-lg font-bold text-on-surface flex items-center gap-2">
+                  <span class="material-symbols-outlined text-amber-400">local_fire_department</span>
+                  Most Trending Items
+                </h3>
+                <p class="text-xs text-on-surface-variant">Top-performing dishes ranked by volume & revenue</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-lg text-xs font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20">
+                Top {{ rep.topTrendingDishes.length }}
+              </span>
+            </div>
+
+            <div id="trendingDishesList" class="space-y-3 overflow-y-auto flex-1 max-h-[420px] pr-1">
+              @for (dish of rep.topTrendingDishes; track (dish.productId + '_' + dish.productName); let i = $index) {
+                <div [id]="'trendingDish_' + dish.productId" class="flex items-center gap-3 p-2.5 rounded-xl border border-outline-variant/30 bg-surface hover:bg-surface-container/40 transition-all">
+                  <!-- Rank Badge -->
+                  <div
+                    [class]="i === 0 ? 'bg-amber-400 text-slate-900 font-extrabold' : (i === 1 ? 'bg-slate-300 text-slate-900 font-bold' : (i === 2 ? 'bg-amber-700 text-white font-bold' : 'bg-surface-container-high text-on-surface-variant font-semibold'))"
+                    class="w-7 h-7 rounded-lg flex items-center justify-center text-xs shrink-0 shadow-sm">
+                    #{{ i + 1 }}
+                  </div>
+
+                  <!-- Dish Photo -->
+                  <div class="w-12 h-12 rounded-lg bg-surface-container-high overflow-hidden shrink-0 border border-outline-variant/40 flex items-center justify-center">
+                    @if (dish.imageUrl) {
+                      <img [src]="dish.imageUrl" [alt]="dish.productName" class="w-full h-full object-cover" />
+                    } @else {
+                      <span class="material-symbols-outlined text-primary/60 text-xl">restaurant</span>
+                    }
+                  </div>
+
+                  <!-- Details -->
+                  <div class="flex-1 min-w-0">
+                    <h5 class="text-xs font-bold text-on-surface truncate">{{ dish.productName }}</h5>
+                    <p class="text-[10px] text-on-surface-variant uppercase tracking-wider truncate mb-1">
+                      {{ dish.categoryName }}
+                    </p>
+                    <div class="flex items-center gap-2 text-[10px]">
+                      <span class="text-blue-500 font-medium">🍽️ {{ dish.dineInQuantity }} dine-in</span>
+                      <span class="text-amber-500 font-medium">🛍️ {{ dish.parcelQuantity }} parcel</span>
+                    </div>
+                  </div>
+
+                  <!-- Quantity & Revenue -->
+                  <div class="text-right shrink-0">
+                    <p class="text-sm font-extrabold text-primary">₹{{ dish.totalRevenue.toFixed(0) }}</p>
+                    <p class="text-[11px] font-bold text-on-surface-variant">{{ dish.totalQuantity }} sold</p>
+                  </div>
+                </div>
+              }
+              @if (rep.topTrendingDishes.length === 0) {
+                <div class="py-12 text-center text-on-surface-variant">
+                  <span class="material-symbols-outlined text-3xl mb-1 text-on-surface-variant/40">shopping_cart_off</span>
+                  <p class="text-sm font-semibold">No items sold in this period</p>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Grid: Itemized Expenses & Category Breakdown -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+          <!-- Left: Expenses Tracker for the Date Range (7 cols on LG) -->
+          <div class="lg:col-span-7 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-6 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-lg font-bold text-on-surface flex items-center gap-2">
+                  <span class="material-symbols-outlined text-rose-500">receipt_long</span>
+                  Itemized Expenses
+                </h3>
+                <p class="text-xs text-on-surface-variant">Logged operational expenses within this date range</p>
+              </div>
+
+              <!-- Add Expense Quick Action -->
+              <button
+                id="openAddExpenseBtn"
+                (click)="isExpenseModalOpen.set(true)"
+                class="px-3.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/30 hover:bg-rose-500 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">add_circle</span>
+                <span>Record Expense</span>
+              </button>
+            </div>
+
+            <!-- Expense List Table -->
+            <div class="overflow-x-auto flex-1 max-h-[300px] pr-1">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="border-b border-outline-variant/40 text-on-surface-variant uppercase font-bold text-[10px] tracking-wider">
+                    <th class="pb-2 px-2">Date</th>
+                    <th class="pb-2 px-2">Description</th>
+                    <th class="pb-2 px-2 text-right">Amount</th>
+                    <th class="pb-2 px-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-outline-variant/20">
+                  @for (exp of rep.expenses; track exp.id) {
+                    <tr class="hover:bg-surface-container/40 transition-colors">
+                      <td class="py-2.5 px-2 font-medium text-on-surface-variant">
+                        {{ formatDate(exp.date) }}
+                      </td>
+                      <td class="py-2.5 px-2 font-semibold text-on-surface">
+                        {{ exp.description }}
+                      </td>
+                      <td class="py-2.5 px-2 text-right font-bold text-rose-500">
+                        ₹{{ exp.amount.toFixed(2) }}
+                      </td>
+                      <td class="py-2.5 px-2 text-right">
+                        <button
+                          (click)="deleteExpense(exp.id)"
+                          class="p-1 rounded text-on-surface-variant hover:text-rose-500 hover:bg-rose-500/10 transition-all cursor-pointer"
+                          title="Delete expense">
+                          <span class="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                  @if (rep.expenses.length === 0) {
+                    <tr>
+                      <td colspan="4" class="py-6 text-center text-on-surface-variant">
+                        <p class="text-xs font-medium">No expenses logged for this range.</p>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Total Expenses Footnote -->
+            <div class="pt-3 border-t border-outline-variant/30 flex justify-between items-center text-xs font-bold text-on-surface mt-2">
+              <span>Total Expenses</span>
+              <span class="text-rose-500 text-sm">₹{{ rep.totalExpenses.toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <!-- Right: Category Breakdown (5 cols on LG) -->
+          <div class="lg:col-span-5 bg-surface-container-lowest border border-outline-variant/40 rounded-2xl p-6 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-lg font-bold text-on-surface flex items-center gap-2">
+                  <span class="material-symbols-outlined text-primary">donut_large</span>
+                  Category Contribution
+                </h3>
+                <p class="text-xs text-on-surface-variant">Sales distribution across menu categories</p>
+              </div>
+            </div>
+
+            <div class="space-y-3.5 flex-1 overflow-y-auto max-h-[300px]">
+              @for (cat of rep.categoryBreakdown; track cat.categoryName; let i = $index) {
+                <div>
+                  <div class="flex justify-between items-center mb-1 text-xs">
+                    <span class="font-bold text-on-surface">{{ cat.categoryName }}</span>
+                    <span class="text-on-surface-variant font-medium">
+                      {{ cat.itemCount }} sold • <strong class="text-primary">₹{{ cat.revenue.toFixed(0) }}</strong> ({{ getPercent(cat.revenue, rep.totalRevenue) }}%)
+                    </span>
+                  </div>
+                  <div class="w-full bg-surface-container-high rounded-full h-2 overflow-hidden">
+                    <div
+                      [class]="barColors[i % barColors.length]"
+                      class="h-full rounded-full transition-all duration-500"
+                      [style.width.%]="getPercent(cat.revenue, rep.totalRevenue)"></div>
+                  </div>
+                </div>
+              }
+              @if (rep.categoryBreakdown.length === 0) {
+                <div class="py-12 text-center text-on-surface-variant">
+                  <p class="text-xs">No category data recorded in this period</p>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+
+      } @else {
+        <!-- Loading State -->
+        <div class="flex items-center justify-center h-64 text-on-surface-variant">
+          <div class="text-center flex flex-col items-center gap-3">
+            <div class="w-10 h-10 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
+            <p class="font-bold text-base text-primary">Fetching analytics from database...</p>
+          </div>
+        </div>
+      }
+
+      <!-- Modal: Quick Add Expense -->
+      @if (isExpenseModalOpen()) {
+        <div class="fixed top-14 bottom-16 lg:inset-0 bg-black/60 backdrop-blur-sm z-40 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div class="bg-surface-container-low border border-outline-variant rounded-2xl p-6 max-w-md w-full max-h-[calc(100dvh-130px)] lg:max-h-[90dvh] overflow-y-auto my-auto shadow-2xl animate-in fade-in zoom-in-95">
+            <div class="flex items-center justify-between mb-4 border-b border-outline-variant pb-3">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-rose-500">add_card</span>
+                <h3 class="text-lg font-bold text-on-surface">Record Business Expense</h3>
+              </div>
+              <button
+                (click)="isExpenseModalOpen.set(false)"
+                class="p-1 rounded-lg hover:bg-surface-container-highest text-on-surface-variant cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                  Expense Description *
+                </label>
+                <input
+                  id="expenseDescInput"
+                  type="text"
+                  [(ngModel)]="newExpenseDesc"
+                  placeholder="e.g. Potato & Onion bags, Cooking Oil, Dairy..."
+                  class="w-full bg-surface-container-high border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm text-on-surface focus:ring-primary focus:border-primary" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                  Amount (₹) *
+                </label>
+                <input
+                  id="expenseAmountInput"
+                  type="number"
+                  [(ngModel)]="newExpenseAmount"
+                  placeholder="0.00"
+                  class="w-full bg-surface-container-high border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm text-on-surface focus:ring-primary focus:border-primary" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-1">
+                  Date
+                </label>
+                <input
+                  id="expenseDateInput"
+                  type="date"
+                  [(ngModel)]="newExpenseDate"
+                  class="w-full bg-surface-container-high border border-outline-variant rounded-xl px-3.5 py-2.5 text-sm text-on-surface focus:ring-primary focus:border-primary" />
+              </div>
+            </div>
+
+            <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-outline-variant">
+              <button
+                (click)="isExpenseModalOpen.set(false)"
+                class="px-4 py-2 rounded-xl text-xs font-bold text-on-surface-variant hover:bg-surface-container-highest transition-all cursor-pointer">
+                Cancel
+              </button>
+              <button
+                id="saveExpenseBtn"
+                (click)="saveExpense()"
+                class="px-5 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs hover:bg-rose-700 shadow-sm transition-all flex items-center gap-1.5 cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">save</span>
+                <span>Save Expense</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+    </div>

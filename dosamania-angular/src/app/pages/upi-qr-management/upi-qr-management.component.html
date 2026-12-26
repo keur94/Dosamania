@@ -1,0 +1,374 @@
+<div class="h-full w-full flex flex-col p-3 sm:p-5 lg:p-8 overflow-y-auto bg-background text-on-background pb-6 lg:pb-8 touch-pan-y overscroll-y-contain">
+  <!-- Page Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 shrink-0">
+    <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-xl md:text-2xl font-black text-on-surface tracking-tight">UPI QR Scanners</h1>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+          SuperAdmin
+        </span>
+      </div>
+      <p class="text-xs text-on-surface-variant font-medium mt-1">
+        Upload named UPI QR scanner images, toggle them active/inactive, and select the one active scanner shown during UPI payments.
+      </p>
+    </div>
+
+    <button
+      id="addUpiQrBtn"
+      type="button"
+      (click)="openAddModal()"
+      class="px-4 py-2.5 min-h-[48px] rounded-2xl bg-primary text-on-primary font-bold text-xs shadow-md shadow-primary/20 hover:opacity-95 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer self-start sm:self-auto shrink-0">
+      <span class="material-symbols-outlined text-[18px]">add_circle</span>
+      <span>Add QR Scanner</span>
+    </button>
+  </div>
+
+  <!-- Error Banner -->
+  @if (errorMessage()) {
+    <div id="upiQrErrorBanner" role="status" aria-live="polite" class="mb-4 p-3 rounded-2xl bg-error-container text-error text-xs font-bold border border-error/20 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">error</span>
+        <span>{{ errorMessage() }}</span>
+      </div>
+      <button type="button" (click)="errorMessage.set(null)" class="p-1 hover:opacity-75 cursor-pointer" aria-label="Dismiss error">
+        <span class="material-symbols-outlined text-[16px]">close</span>
+      </button>
+    </div>
+  }
+
+  <!-- Currently Selected Active Scanner Summary -->
+  <div class="mb-5 shrink-0">
+    @if (activeSelectedQr(); as activeQr) {
+      <div id="selectedUpiQrBanner" class="bg-emerald-500/10 border border-emerald-500/35 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-12 h-12 rounded-xl bg-white p-1 border border-emerald-500/30 shrink-0 flex items-center justify-center overflow-hidden">
+            <img [src]="activeQr.imageUrl" [alt]="activeQr.name" class="w-full h-full object-contain" />
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+              <span class="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                Active Checkout Scanner
+              </span>
+            </div>
+            <p id="selectedUpiQrName" class="text-sm sm:text-base font-extrabold text-on-surface truncate">{{ activeQr.name }}</p>
+          </div>
+        </div>
+        <div class="text-xs font-semibold text-on-surface-variant shrink-0">
+          {{ activeCount() }} active / {{ qrCodes().length }} total scanner(s)
+        </div>
+      </div>
+    } @else {
+      <div id="noSelectedUpiQrBanner" class="bg-amber-500/10 border border-amber-500/35 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 text-amber-700 dark:text-amber-300">
+          <span class="material-symbols-outlined text-[20px] shrink-0">qr_code_scanner</span>
+          <span class="text-xs sm:text-sm font-bold">
+            No active UPI QR scanner is currently selected. Select an active scanner below (or add one) to display it during UPI billing.
+          </span>
+        </div>
+        <span class="text-xs font-semibold text-on-surface-variant shrink-0">
+          {{ activeCount() }} active / {{ qrCodes().length }} total
+        </span>
+      </div>
+    }
+  </div>
+
+  <!-- Scanners List / Radio Selection Grid -->
+  @if (isLoading() && qrCodes().length === 0) {
+    <div class="flex-1 flex flex-col items-center justify-center py-16 text-on-surface-variant gap-3">
+      <div class="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
+      <span class="text-xs font-semibold">Loading UPI QR scanners...</span>
+    </div>
+  } @else if (qrCodes().length === 0) {
+    <div class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-3xl p-8 flex flex-col items-center justify-center text-center">
+      <div class="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-[34px]">qr_code_2</span>
+      </div>
+      <h2 class="text-lg font-extrabold text-on-surface">No UPI QR Scanners Configured</h2>
+      <p class="text-xs text-on-surface-variant mt-1 max-w-sm">
+        Add one or more named QR code scanners (e.g. Main Counter GPay, PhonePe Stand) and pick which one to show customers at checkout.
+      </p>
+      <button
+        type="button"
+        (click)="openAddModal()"
+        class="mt-4 px-4 py-2.5 min-h-[48px] rounded-xl bg-primary text-on-primary font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95">
+        <span class="material-symbols-outlined text-[18px]">add_circle</span>
+        <span>Add First QR Scanner</span>
+      </button>
+    </div>
+  } @else {
+    <fieldset class="border-0 p-0 m-0">
+      <legend class="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant mb-3">
+        Configured UPI Scanners (Radio select one active scanner)
+      </legend>
+
+      <div id="upiQrGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        @for (qr of qrCodes(); track qr.id) {
+          <article
+            [id]="'upiQrCard_' + qr.id"
+            [class]="qr.isSelected && qr.isActive
+              ? 'border-primary ring-2 ring-primary/30 bg-primary/5'
+              : (!qr.isActive ? 'border-outline-variant/50 opacity-75 bg-surface-container-lowest' : 'border-outline-variant bg-surface-container-lowest')"
+            class="rounded-2xl border shadow-xs p-4 flex flex-col justify-between gap-3 transition-all">
+
+            <!-- Card Top: Radio Selection + Status Badge -->
+            <div class="flex items-start justify-between gap-2">
+              <label
+                [for]="'selectQrRadio_' + qr.id"
+                [class]="qr.isActive ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'"
+                class="flex items-center gap-2.5 min-h-[44px] flex-1 min-w-0">
+                <input
+                  [id]="'selectQrRadio_' + qr.id"
+                  type="radio"
+                  name="selectedUpiQr"
+                  [checked]="qr.isSelected && qr.isActive"
+                  [disabled]="!qr.isActive || selectingId() === qr.id"
+                  (change)="onRadioSelect(qr)"
+                  class="w-4 h-4 accent-emerald-600 shrink-0 cursor-pointer disabled:cursor-not-allowed" />
+                <div class="min-w-0">
+                  <h3 class="font-extrabold text-sm text-on-surface truncate" [title]="qr.name">{{ qr.name }}</h3>
+                  <span class="text-[11px] font-semibold" [class.text-primary]="qr.isSelected && qr.isActive" [class.text-on-surface-variant]="!(qr.isSelected && qr.isActive)">
+                    {{ qr.isSelected && qr.isActive
+                      ? 'Selected for UPI Checkout'
+                      : (qr.isActive ? 'Select this scanner' : 'Activate to select') }}
+                  </span>
+                </div>
+              </label>
+
+              <span
+                [class]="qr.isActive
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                  : 'bg-surface-container-high text-on-surface-variant border-outline-variant'"
+                class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border shrink-0">
+                {{ qr.isActive ? 'Active' : 'Inactive' }}
+              </span>
+            </div>
+
+            <!-- QR Image Preview -->
+            <div class="bg-white rounded-xl border border-outline-variant/40 p-3 flex items-center justify-center aspect-square max-h-52 mx-auto w-full overflow-hidden">
+              <img [src]="qr.imageUrl" [alt]="qr.name + ' UPI QR Code'" class="w-full h-full object-contain" />
+            </div>
+
+            <!-- Actions Row: Active/Inactive Toggle, Edit, Delete -->
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-outline-variant/40">
+              <button
+                [id]="'toggleQrActiveBtn_' + qr.id"
+                type="button"
+                [disabled]="togglingId() === qr.id"
+                (click)="toggleActive(qr)"
+                [class]="qr.isActive
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
+                  : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'"
+                class="flex-1 min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer active:scale-95 disabled:opacity-50">
+                <span class="material-symbols-outlined text-[16px]">{{ qr.isActive ? 'pause_circle' : 'check_circle' }}</span>
+                <span>{{ qr.isActive ? 'Deactivate' : 'Activate' }}</span>
+              </button>
+
+              <button
+                [id]="'editQrBtn_' + qr.id"
+                type="button"
+                (click)="openEditModal(qr)"
+                title="Edit scanner"
+                aria-label="Edit scanner {{ qr.name }}"
+                class="min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-on-surface text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer active:scale-95">
+                <span class="material-symbols-outlined text-[16px]">edit</span>
+                <span class="hidden sm:inline">Edit</span>
+              </button>
+
+              <button
+                [id]="'deleteQrBtn_' + qr.id"
+                type="button"
+                (click)="confirmDelete(qr)"
+                title="Delete scanner"
+                aria-label="Delete scanner {{ qr.name }}"
+                class="min-w-[44px] min-h-[44px] px-2.5 py-1.5 rounded-xl border border-error/30 bg-error-container/30 hover:bg-error-container text-error text-xs font-bold flex items-center justify-center transition-colors cursor-pointer active:scale-95">
+                <span class="material-symbols-outlined text-[16px]">delete</span>
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+    </fieldset>
+  }
+</div>
+
+<!-- Add / Edit UPI QR Scanner Dialog -->
+<dialog
+  #qrDialog
+  id="upiQrFormDialog"
+  closedby="any"
+  aria-labelledby="qrDialogTitle"
+  (cancel)="closeFormModal()"
+  class="bg-surface text-on-surface border border-outline-variant rounded-3xl p-0 shadow-2xl w-[min(92vw,30rem)] max-h-[88dvh] overflow-y-auto m-auto">
+  <div class="p-5 sm:p-6">
+    <div class="flex items-center justify-between pb-4 border-b border-outline-variant mb-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]">qr_code_2</span>
+        </div>
+        <h1 id="qrDialogTitle" class="text-base font-extrabold text-on-surface">
+          {{ editingQr() ? 'Update UPI QR Scanner' : 'Add UPI QR Scanner' }}
+        </h1>
+      </div>
+      <button
+        type="button"
+        (click)="closeFormModal()"
+        aria-label="Close modal"
+        class="w-10 h-10 rounded-xl hover:bg-surface-container-high text-on-surface-variant flex items-center justify-center cursor-pointer">
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+    </div>
+
+    @if (formError()) {
+      <div id="qrFormError" role="status" aria-live="polite" class="mb-4 p-3 rounded-xl bg-error-container text-error text-xs font-bold border border-error/25 flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px] shrink-0">error</span>
+        <span>{{ formError() }}</span>
+      </div>
+    }
+
+    <form (ngSubmit)="saveQr()" class="flex flex-col gap-4">
+      <!-- Scanner Name -->
+      <div class="flex flex-col gap-1.5">
+        <label for="qrNameInput" class="text-xs font-bold text-on-surface uppercase tracking-wider">
+          Scanner Name <span aria-hidden="true" class="text-error">*</span>
+        </label>
+        <input
+          #qrNameInput
+          id="qrNameInput"
+          name="qrName"
+          type="text"
+          required
+          maxlength="120"
+          autofocus
+          placeholder="e.g. Main Counter GPay, PhonePe Stand 2"
+          [ngModel]="formName()"
+          (ngModelChange)="formName.set($event); formError.set(null)"
+          class="w-full min-h-[48px] bg-surface-container-low border border-outline-variant rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+        <span class="text-[11px] text-on-surface-variant">Unique label to identify which scanner this is.</span>
+      </div>
+
+      <!-- QR Image Upload -->
+      <div class="flex flex-col gap-2">
+        <label for="qrImageFileInput" class="text-xs font-bold text-on-surface uppercase tracking-wider">
+          UPI QR Image <span aria-hidden="true" class="text-error">*</span>
+        </label>
+
+        <div class="flex items-center gap-3">
+          <label
+            for="qrImageFileInput"
+            class="min-h-[48px] px-4 py-2.5 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/15 text-primary font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors">
+            <span class="material-symbols-outlined text-[18px]">upload_file</span>
+            <span>{{ formImageUrl() ? 'Replace QR Image' : 'Upload QR Image' }}</span>
+          </label>
+          <input
+            id="qrImageFileInput"
+            name="qrImageFile"
+            type="file"
+            accept="image/*"
+            (change)="onFileSelected($event)"
+            class="sr-only" />
+          @if (formImageUrl()) {
+            <button
+              type="button"
+              (click)="formImageUrl.set('')"
+              class="min-h-[44px] px-3 py-2 rounded-xl border border-outline-variant text-xs font-bold text-on-surface-variant hover:text-error cursor-pointer">
+              Remove
+            </button>
+          }
+        </div>
+
+        @if (formImageUrl()) {
+          <div class="mt-1 bg-white rounded-2xl border border-outline-variant p-3 flex items-center justify-center max-h-52 overflow-hidden">
+            <img id="qrFormPreviewImg" [src]="formImageUrl()" alt="UPI QR preview" class="max-h-44 object-contain" />
+          </div>
+        } @else {
+          <div class="mt-1 rounded-2xl border border-dashed border-outline-variant bg-surface-container-low p-6 flex flex-col items-center justify-center text-center text-on-surface-variant">
+            <span class="material-symbols-outlined text-3xl opacity-60 mb-1">qr_code_scanner</span>
+            <span class="text-xs font-medium">Upload PNG, JPG, or WEBP image of the UPI QR scanner.</span>
+          </div>
+        }
+      </div>
+
+      <!-- Active & Selected Toggles -->
+      <div class="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/70 flex flex-col gap-3">
+        <label for="qrActiveCheckbox" class="flex items-center gap-3 cursor-pointer min-h-[40px]">
+          <input
+            id="qrActiveCheckbox"
+            name="qrIsActive"
+            type="checkbox"
+            [ngModel]="formIsActive()"
+            (ngModelChange)="onActiveToggleInForm($event)"
+            class="w-4 h-4 accent-emerald-600 rounded shrink-0 cursor-pointer" />
+          <span class="text-xs font-bold text-on-surface">Active (available for selection & UPI checkout)</span>
+        </label>
+
+        @if (formIsActive()) {
+          <label for="qrSelectCheckbox" class="flex items-center gap-3 cursor-pointer min-h-[40px]">
+            <input
+              id="qrSelectCheckbox"
+              name="qrIsSelected"
+              type="checkbox"
+              [ngModel]="formIsSelected()"
+              (ngModelChange)="formIsSelected.set($event)"
+              class="w-4 h-4 accent-emerald-600 rounded shrink-0 cursor-pointer" />
+            <span class="text-xs font-bold text-on-surface">Select this scanner now for UPI payments</span>
+          </label>
+        }
+      </div>
+
+      <!-- Form Footer Buttons -->
+      <div class="flex items-center gap-2.5 pt-2">
+        <button
+          type="button"
+          (click)="closeFormModal()"
+          class="flex-1 min-h-[48px] py-2.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-on-surface font-bold text-xs cursor-pointer">
+          Cancel
+        </button>
+        <button
+          id="saveUpiQrBtn"
+          type="submit"
+          [disabled]="isSaving()"
+          class="flex-1 min-h-[48px] py-2.5 rounded-xl bg-primary text-on-primary font-bold text-xs hover:opacity-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5 shadow-sm">
+          <span class="material-symbols-outlined text-[18px]">save</span>
+          <span>{{ isSaving() ? 'Saving...' : (editingQr() ? 'Update Scanner' : 'Save Scanner') }}</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<!-- Delete Confirmation Dialog -->
+<dialog
+  #deleteDialog
+  id="upiQrDeleteDialog"
+  closedby="any"
+  aria-labelledby="qrDeleteDialogTitle"
+  (cancel)="closeDeleteModal()"
+  class="bg-surface text-on-surface border border-outline-variant rounded-3xl p-6 shadow-2xl w-[min(90vw,24rem)] text-center m-auto">
+  @if (qrToDelete(); as target) {
+    <div class="w-12 h-12 rounded-2xl bg-error-container text-error flex items-center justify-center mx-auto mb-4">
+      <span class="material-symbols-outlined text-[26px]">warning</span>
+    </div>
+    <h1 id="qrDeleteDialogTitle" class="text-base font-extrabold text-on-surface mb-1">Delete QR Scanner?</h1>
+    <p class="text-xs text-on-surface-variant mb-5">
+      Remove <strong class="text-on-surface">{{ target.name }}</strong>? This cannot be undone.
+    </p>
+    <div class="flex items-center gap-2.5">
+      <button
+        type="button"
+        autofocus
+        (click)="closeDeleteModal()"
+        class="flex-1 min-h-[48px] py-2.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high text-on-surface font-bold text-xs cursor-pointer">
+        Cancel
+      </button>
+      <button
+        id="confirmDeleteUpiQrBtn"
+        type="button"
+        [disabled]="isDeleting()"
+        (click)="submitDelete()"
+        class="flex-1 min-h-[48px] py-2.5 rounded-xl bg-error text-white font-bold text-xs hover:opacity-90 disabled:opacity-50 cursor-pointer">
+        {{ isDeleting() ? 'Deleting...' : 'Delete' }}
+      </button>
+    </div>
+  }
+</dialog>

@@ -1,0 +1,222 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global Styles & Theming Variables */
+
+:root {
+  color-scheme: light dark;
+
+  /* Brand Primary: Crisp Emerald (high contrast on light & dark) */
+  --color-primary: #059669;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #d1fae5;
+  --color-on-primary-container: #064e3b;
+
+  /* Semantic Restaurant Status Tokens */
+  --color-status-available: #10b981;
+  --color-status-occupied: #f59e0b;
+  --color-status-delayed: #ef4444;
+  --color-status-cleaning: #3b82f6;
+
+  /* Surfaces: Warm bistro white & clean slate hierarchy */
+  --color-sidebar: #ffffff;
+  --color-background: #f8fafc;
+  --color-on-background: #0f172a;
+
+  --color-surface: #ffffff;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f8fafc;
+  --color-surface-container: #f1f5f9;
+  --color-surface-container-high: #e2e8f0;
+  --color-surface-container-highest: #cbd5e1;
+
+  /* Typography & Dividers (>= 4.5:1 normal text contrast) */
+  --color-on-surface: #0f172a;
+  --color-on-surface-variant: #475569;
+  --color-outline: #64748b;
+  --color-outline-variant: #cbd5e1;
+
+  /* Semantic Alerts */
+  --color-error: #e11d48;
+  --color-error-container: #ffe4e6;
+
+  /* Scrollbar & Focus Clearance */
+  --scrollbar-track: #f1f5f9;
+  --scrollbar-thumb: #94a3b8;
+  --shell-header-height: 56px;
+  --shell-bottom-nav-height: 68px;
+  scroll-padding-top: calc(var(--shell-header-height) + env(safe-area-inset-top, 0px));
+  scroll-padding-bottom: calc(var(--shell-bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+  scrollbar-color: light-dark(#94a3b8, #475569) light-dark(#f1f5f9, #0f172a);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Brand Primary: Vibrant Emerald */
+  --color-primary: #10b981;
+  --color-on-primary: #022c22;
+  --color-primary-container: #064e3b;
+  --color-on-primary-container: #a7f3d0;
+
+  /* Surfaces: Low-glare Dining/Kitchen Slate (#0F172A surface, #F8FAFC text) */
+  --color-sidebar: #0b1120;
+  --color-background: #0b1120;
+  --color-on-background: #f8fafc;
+
+  --color-surface: #0f172a;
+  --color-surface-container-lowest: #090e1a;
+  --color-surface-container-low: #131c31;
+  --color-surface-container: #1e293b;
+  --color-surface-container-high: #263449;
+  --color-surface-container-highest: #334155;
+
+  /* Typography & Dividers (>= 4.5:1 normal text contrast on #0F172A) */
+  --color-on-surface: #f8fafc;
+  --color-on-surface-variant: #94a3b8;
+  --color-outline: #64748b;
+  --color-outline-variant: #1e293b;
+
+  /* Semantic Alerts */
+  --color-error: #f43f5e;
+  --color-error-container: #4c0519;
+
+  --scrollbar-track: #0f172a;
+  --scrollbar-thumb: #475569;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --shell-header-height: 64px;
+    --shell-bottom-nav-height: 0px;
+  }
+}
+
+/* Base Body Smoothing & Mobile Touch Responsiveness */
+body {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overflow-wrap: break-word;
+}
+
+/* Lock document scroll on mobile & tablet (< 1024px) so fixed header & footer never scroll off-screen */
+@media (max-width: 1023px) {
+  html,
+  body {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+}
+
+/* Mobile Smooth Touch Scrolling */
+* {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Ensure routed components fill the main flex container and scroll properly */
+main > *:not(router-outlet) {
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Safe area support for notched phones */
+.safe-bottom {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom, 0px));
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Tabular numerals for counters, badges, prices, timers, and shortcut keys */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Touch target minimum utility (>= 48px x 48px) */
+.touch-target-48 {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* Legacy WebKit scrollbar fallback when scrollbar-color is unsupported */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+}
+
+@keyframes progress-slide {
+  0% {
+    transform: translateX(-100%) scaleX(0.2);
+  }
+  50% {
+    transform: translateX(0%) scaleX(0.6);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.2);
+  }
+}
+
+.animate-progress {
+  animation: progress-slide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-progress,
+  .animate-pulse,
+  .animate-spin,
+  .animate-bounce {
+    animation: none !important;
+  }
+}
+
+/* Bulletproof Active Navigation Tab Typography & Icon Contrast */
+.active-nav-tab,
+.active-nav-tab * {
+  color: #ffffff !important;
+}
+
+.dark .active-nav-tab,
+.dark .active-nav-tab * {
+  color: #022c22 !important;
+}
+
+/* Native <dialog> modal scroll containment and backdrop styling */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

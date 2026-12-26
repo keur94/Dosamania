@@ -1,0 +1,352 @@
+<div class="h-full w-full flex flex-col p-3 sm:p-5 lg:p-8 overflow-y-auto select-none bg-background text-on-background pb-6 lg:pb-8">
+  <!-- Page Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+    <div>
+      <div class="flex items-center gap-2">
+        <h1 class="text-xl md:text-2xl font-black text-on-surface tracking-tight">User Management</h1>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+          SuperAdmin
+        </span>
+      </div>
+      <p class="text-xs text-on-surface-variant font-medium mt-1">Manage staff accounts, assign roles, and configure system permissions.</p>
+    </div>
+
+    <!-- Add User Button -->
+    <button
+      id="addUserBtn"
+      type="button"
+      (click)="openAddModal()"
+      class="px-4 py-2.5 rounded-2xl bg-primary text-on-primary font-bold text-xs shadow-md shadow-primary/20 hover:opacity-95 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer self-start sm:self-auto">
+      <span class="material-symbols-outlined text-[18px]">person_add</span>
+      <span>Add New User</span>
+    </button>
+  </div>
+
+  <!-- Success Notification -->
+  @if (successMessage()) {
+    <div id="userSuccessMessage" class="mb-4 p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-bold border border-emerald-500/20 flex items-center justify-between animate-fade-in">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">check_circle</span>
+        <span>{{ successMessage() }}</span>
+      </div>
+      <button type="button" (click)="successMessage.set(null)" class="text-xs hover:opacity-75 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">close</span>
+      </button>
+    </div>
+  }
+
+  <!-- Error Notification -->
+  @if (errorMessage()) {
+    <div id="userErrorMessage" class="mb-4 p-3 rounded-2xl bg-error-container text-error text-xs font-bold border border-error/20 flex items-center justify-between animate-fade-in">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-[18px]">error</span>
+        <span>{{ errorMessage() }}</span>
+      </div>
+      <button type="button" (click)="errorMessage.set(null)" class="text-xs hover:opacity-75 cursor-pointer">
+        <span class="material-symbols-outlined text-[16px]">close</span>
+      </button>
+    </div>
+  }
+
+  <!-- Users Table / List -->
+  <div class="bg-surface border border-outline-variant rounded-3xl shadow-sm overflow-hidden flex-1 flex flex-col">
+    <!-- Table Header (Desktop) -->
+    <div class="hidden md:grid grid-cols-12 gap-4 px-6 py-3.5 bg-surface-container-low text-[11px] font-bold text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
+      <div class="col-span-3">User</div>
+      <div class="col-span-2">Role</div>
+      <div class="col-span-2">Status</div>
+      <div class="col-span-2">Created Date</div>
+      <div class="col-span-3 text-right">Actions</div>
+    </div>
+
+    <!-- Loading State -->
+    @if (isLoading()) {
+      <div class="p-12 flex flex-col items-center justify-center text-on-surface-variant gap-3">
+        <div class="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin"></div>
+        <span class="text-xs font-semibold">Loading users...</span>
+      </div>
+    } @else if (users().length === 0) {
+      <div class="p-12 text-center text-on-surface-variant text-xs">
+        No user accounts found. Click "Add New User" to create one.
+      </div>
+    } @else {
+      <div class="divide-y divide-outline-variant/60 overflow-y-auto">
+        @for (user of users(); track user.id) {
+          <div [id]="'userRow_' + user.id" class="p-4 md:px-6 md:py-4 flex flex-col md:grid md:grid-cols-12 gap-3 md:gap-4 md:items-center hover:bg-surface-container-low/40 transition-colors">
+            <!-- User Info (col 3) -->
+            <div class="md:col-span-3 flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-surface-container text-on-surface flex items-center justify-center font-bold text-xs border border-outline-variant shrink-0">
+                <span class="material-symbols-outlined text-[18px]">person</span>
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-on-surface truncate">{{ user.username }}</div>
+                <div class="text-[10px] text-on-surface-variant truncate flex items-center gap-2">
+                  <span>ID #{{ user.id }}</span>
+                  @if (user.password) {
+                    <span class="px-1.5 py-0.5 rounded bg-surface-container-high font-mono text-[10px] text-on-surface">PW: {{ user.password }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Role (col 2) -->
+            <div class="md:col-span-2 flex items-center">
+              <span [class]="getRoleBadgeClass(user.role)" class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border">
+                {{ user.role }}
+              </span>
+            </div>
+
+            <!-- Status (col 2) -->
+            <div class="md:col-span-2 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" [class.bg-emerald-500]="user.isActive" [class.bg-slate-400]="!user.isActive"></span>
+              <span class="text-xs font-bold" [class.text-on-surface]="user.isActive" [class.text-on-surface-variant]="!user.isActive">
+                {{ user.isActive ? 'Active' : 'Deactivated' }}
+              </span>
+            </div>
+
+            <!-- Created Date (col 2) -->
+            <div class="md:col-span-2 text-xs text-on-surface-variant font-medium">
+              {{ user.createdAt | date:'mediumDate' }}
+            </div>
+
+            <!-- Actions (col 3) -->
+            <div class="md:col-span-3 flex items-center justify-end gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-outline-variant/40">
+              <button
+                [id]="'editUserBtn_' + user.id"
+                type="button"
+                (click)="openEditModal(user)"
+                class="px-3 py-1.5 rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container-high transition-all text-xs font-bold text-on-surface flex items-center gap-1.5 cursor-pointer active:scale-95">
+                <span class="material-symbols-outlined text-[15px]">edit</span>
+                <span>Edit</span>
+              </button>
+
+              <button
+                [id]="'deleteUserBtn_' + user.id"
+                type="button"
+                [disabled]="user.role === 'SuperAdmin' && users().length <= 1"
+                (click)="confirmDelete(user)"
+                class="px-3 py-1.5 rounded-xl border border-error/30 bg-error-container/30 hover:bg-error-container text-error transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-40 disabled:pointer-events-none">
+                <span class="material-symbols-outlined text-[15px]">delete</span>
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</div>
+
+<!-- ========================================== -->
+<!-- ADD USER MODAL                             -->
+<!-- ========================================== -->
+@if (isAddModalOpen()) {
+  <div class="fixed top-14 bottom-16 lg:inset-0 left-0 right-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
+    <div id="addUserModal" class="w-full max-w-md max-h-[calc(100dvh-130px)] lg:max-h-[90dvh] overflow-y-auto bg-surface border border-outline-variant rounded-3xl p-6 shadow-2xl relative my-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-outline-variant mb-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+            <span class="material-symbols-outlined text-[18px]">person_add</span>
+          </div>
+          <h2 class="font-extrabold text-base text-on-surface">Add New User</h2>
+        </div>
+        <button type="button" (click)="closeAddModal()" class="p-1.5 rounded-xl hover:bg-surface-container-high text-on-surface-variant cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-4">
+        <!-- Username -->
+        <div class="flex flex-col gap-1.5">
+          <label for="newUsernameInput" class="text-xs font-bold text-on-surface uppercase tracking-wider">Username</label>
+          <input
+            id="newUsernameInput"
+            type="text"
+            placeholder="e.g. cashier1, captain1"
+            [value]="newUsername()"
+            (input)="newUsername.set($any($event.target).value)"
+            class="bg-surface-container-low border border-outline-variant rounded-2xl px-4 py-2.5 text-xs text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+
+        <!-- Password -->
+        <div class="flex flex-col gap-1.5">
+          <label for="newPasswordInput" class="text-xs font-bold text-on-surface uppercase tracking-wider">Password</label>
+          <input
+            id="newPasswordInput"
+            type="password"
+            placeholder="Enter secure password"
+            [value]="newPassword()"
+            (input)="newPassword.set($any($event.target).value)"
+            class="bg-surface-container-low border border-outline-variant rounded-2xl px-4 py-2.5 text-xs text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+
+        <!-- Role Select -->
+        <div class="flex flex-col gap-1.5">
+          <label for="newRoleSelect" class="text-xs font-bold text-on-surface uppercase tracking-wider">Role</label>
+          <select
+            id="newRoleSelect"
+            [value]="newRole()"
+            (change)="newRole.set($any($event.target).value)"
+            class="bg-surface-container-low border border-outline-variant rounded-2xl px-4 py-2.5 text-xs text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+            @for (role of availableRoles; track role) {
+              <option [value]="role">{{ role }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="mt-6 pt-4 border-t border-outline-variant flex items-center justify-end gap-2.5">
+        <button
+          id="cancelAddUserBtn"
+          type="button"
+          (click)="closeAddModal()"
+          class="px-4 py-2 rounded-xl border border-outline-variant text-xs font-bold text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button
+          id="submitAddUserBtn"
+          type="button"
+          [disabled]="isSubmittingAdd()"
+          (click)="submitAddUser()"
+          class="px-5 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 cursor-pointer disabled:opacity-50">
+          {{ isSubmittingAdd() ? 'Creating...' : 'Create User' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ========================================== -->
+<!-- EDIT USER / RESET PASSWORD MODAL           -->
+<!-- ========================================== -->
+@if (isEditModalOpen()) {
+  <div class="fixed top-14 bottom-16 lg:inset-0 left-0 right-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
+    <div id="editUserModal" class="w-full max-w-md max-h-[calc(100dvh-130px)] lg:max-h-[90dvh] overflow-y-auto bg-surface border border-outline-variant rounded-3xl p-6 shadow-2xl relative my-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-outline-variant mb-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
+            <span class="material-symbols-outlined text-[18px]">edit</span>
+          </div>
+          <h2 class="font-extrabold text-base text-on-surface">Edit User: {{ editingUser()?.username }}</h2>
+        </div>
+        <button type="button" (click)="closeEditModal()" class="p-1.5 rounded-xl hover:bg-surface-container-high text-on-surface-variant cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col gap-4">
+        <!-- Username -->
+        <div class="flex flex-col gap-1.5">
+          <label for="editUsernameInput" class="text-xs font-bold text-on-surface uppercase tracking-wider">Username</label>
+          <input
+            id="editUsernameInput"
+            type="text"
+            [value]="editUsername()"
+            (input)="editUsername.set($any($event.target).value)"
+            class="bg-surface-container-low border border-outline-variant rounded-2xl px-4 py-2.5 text-xs text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+
+        <!-- Password (Reset) -->
+        <div class="flex flex-col gap-1.5">
+          <label for="editPasswordInput" class="text-xs font-bold text-on-surface uppercase tracking-wider">
+            New Password <span class="text-[10px] lowercase text-on-surface-variant font-normal">(leave blank to keep current)</span>
+          </label>
+          <input
+            id="editPasswordInput"
+            type="password"
+            placeholder="Leave blank to keep unchanged"
+            [value]="editPassword()"
+            (input)="editPassword.set($any($event.target).value)"
+            class="bg-surface-container-low border border-outline-variant rounded-2xl px-4 py-2.5 text-xs text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+        </div>
+
+        <!-- Role Select -->
+        <div class="flex flex-col gap-1.5">
+          <label for="editRoleSelect" class="text-xs font-bold text-on-surface uppercase tracking-wider">Role</label>
+          <select
+            id="editRoleSelect"
+            [value]="editRole()"
+            (change)="editRole.set($any($event.target).value)"
+            class="bg-surface-container-low border border-outline-variant rounded-2xl px-4 py-2.5 text-xs text-on-surface font-medium outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+            @for (role of availableRoles; track role) {
+              <option [value]="role">{{ role }}</option>
+            }
+          </select>
+        </div>
+
+        <!-- IsActive Toggle -->
+        <div class="flex items-center gap-3 pt-1">
+          <input
+            id="editIsActiveCheckbox"
+            type="checkbox"
+            [checked]="editIsActive()"
+            (change)="editIsActive.set($any($event.target).checked)"
+            class="w-4 h-4 rounded text-primary focus:ring-primary"
+          />
+          <label for="editIsActiveCheckbox" class="text-xs font-bold text-on-surface cursor-pointer">
+            User Account Active
+          </label>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="mt-6 pt-4 border-t border-outline-variant flex items-center justify-end gap-2.5">
+        <button
+          id="cancelEditUserBtn"
+          type="button"
+          (click)="closeEditModal()"
+          class="px-4 py-2 rounded-xl border border-outline-variant text-xs font-bold text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button
+          id="submitEditUserBtn"
+          type="button"
+          [disabled]="isSubmittingEdit()"
+          (click)="submitEditUser()"
+          class="px-5 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold shadow-md shadow-primary/20 hover:opacity-95 cursor-pointer disabled:opacity-50">
+          {{ isSubmittingEdit() ? 'Saving...' : 'Save Changes' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ========================================== -->
+<!-- DELETE CONFIRMATION MODAL                  -->
+<!-- ========================================== -->
+@if (userToDelete()) {
+  <div class="fixed top-14 bottom-16 lg:inset-0 left-0 right-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
+    <div id="deleteConfirmModal" class="w-full max-w-sm bg-surface border border-outline-variant rounded-3xl p-6 shadow-2xl relative text-center my-auto">
+      <div class="w-12 h-12 rounded-2xl bg-error-container text-error flex items-center justify-center mx-auto mb-4">
+        <span class="material-symbols-outlined text-[26px]">warning</span>
+      </div>
+      <h3 class="font-extrabold text-base text-on-surface mb-2">Delete User?</h3>
+      <p class="text-xs text-on-surface-variant mb-6">
+        Are you sure you want to delete user <strong class="text-on-surface">{{ userToDelete()?.username }}</strong>? This action cannot be undone.
+      </p>
+
+      <div class="flex items-center justify-center gap-3">
+        <button
+          id="cancelDeleteBtn"
+          type="button"
+          (click)="cancelDelete()"
+          class="px-4 py-2 rounded-xl border border-outline-variant text-xs font-bold text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer">
+          Cancel
+        </button>
+        <button
+          id="confirmDeleteBtn"
+          type="button"
+          [disabled]="isDeleting()"
+          (click)="submitDelete()"
+          class="px-5 py-2 rounded-xl bg-error text-on-error text-xs font-bold shadow-md shadow-error/20 hover:opacity-95 cursor-pointer disabled:opacity-50">
+          {{ isDeleting() ? 'Deleting...' : 'Yes, Delete' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

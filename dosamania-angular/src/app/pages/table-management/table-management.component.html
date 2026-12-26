@@ -1,0 +1,169 @@
+<div
+  class="p-3 sm:p-5 lg:p-8 h-full overflow-y-auto overflow-x-hidden bg-background w-full flex flex-col gap-4 sm:gap-6 pb-6 lg:pb-8 touch-pan-y overscroll-y-contain">
+
+  <!-- Top Bar: Header & Controls -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2 mb-1">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-on-surface">Floor Plan Management</h2>
+
+      </div>
+    </div>
+
+    <!-- Live Status Counters -->
+    <div
+      class="flex items-center gap-2 sm:gap-2.5 bg-surface-container-low border border-outline-variant/70 rounded-xl px-3 sm:px-3.5 py-1.5 text-xs font-bold text-on-surface shadow-xs self-start sm:self-auto">
+      <span class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>Free: <strong class="text-emerald-500 font-black tabular-nums">{{ freeTablesCount() }}</strong></span>
+      </span>
+      <span class="text-outline-variant">|</span>
+      <span class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <span>Occupied: <strong class="text-amber-500 font-black tabular-nums">{{ occupiedTablesCount() }}</strong></span>
+      </span>
+      <span class="text-outline-variant">|</span>
+      <span class="flex items-center gap-1 text-primary">
+        <span class="material-symbols-outlined text-[16px]">table_restaurant</span>
+        <span>Total: <strong class="tabular-nums">{{ api.tables().length }}</strong></span>
+      </span>
+    </div>
+  </div>
+
+  <!-- Table Dining Timings & Session Overview Bar -->
+  <div id="tableTimingsPlaceholder"
+    class="bg-surface-container-lowest border border-outline-variant/70 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/40 pb-2.5">
+      <div class="flex items-center gap-2">
+        <div
+          class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[18px]">timer</span>
+        </div>
+        <div>
+          <h4 class="text-xs sm:text-sm font-extrabold text-on-surface flex items-center gap-2">
+            <span>Active Table Timings</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-400 text-slate-950">
+              {{ activeTimedTables().length }} Active
+            </span>
+          </h4>
+        </div>
+      </div>
+
+      <!-- Quick Legend -->
+      <div class="flex items-center gap-2.5 sm:gap-3 text-[10px] sm:text-[11px] text-on-surface-variant font-medium">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span> Under
+          35m</span>
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span> 35m - 60m</span>
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Over 1 hr</span>
+      </div>
+    </div>
+
+    <!-- Table Timing Badges List -->
+    <div class="flex flex-wrap items-center gap-2 sm:gap-2.5 min-h-[38px]">
+      @for (t of activeTimedTables(); track t.id) {
+      @let sev = getTimerSeverity(t.startedAt);
+      <button [id]="'tableTimerChip_' + t.id" (click)="goToPOS(t.id)"
+        [title]="'Started at ' + getTableStartTimeFormatted(t.startedAt) + ' (' + getTableElapsedTime(t.startedAt) + ' ago) - Click to open order'"
+        [class]="sev === 'long'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-500 hover:bg-rose-500/25'
+                : sev === 'moderate'
+                  ? 'bg-amber-400/15 border-amber-400/40 text-amber-600 dark:text-amber-400 hover:bg-amber-400/25'
+                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25'"
+        class="px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95">
+        <span class="font-black text-on-surface">{{ t.name }}</span>
+        <span class="w-1 h-3 border-r border-outline-variant/60"></span>
+        <span class="flex items-center gap-1 font-mono tracking-tight font-extrabold whitespace-nowrap tabular-nums">
+          <span class="material-symbols-outlined text-[14px] shrink-0">schedule</span>
+          <span>{{ getTableElapsedTime(t.startedAt) }}</span>
+        </span>
+        <span class="text-[10px] opacity-75 font-medium hidden sm:inline">({{ getTableStartTimeFormatted(t.startedAt)
+          }})</span>
+      </button>
+      }
+      @if (activeTimedTables().length === 0) {
+      <p class="text-xs text-on-surface-variant italic">No tables currently dining.</p>
+      }
+    </div>
+  </div>
+
+  <!-- All Table Cards (Square Grid) -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4">
+    @for (t of api.tables(); track t.id) {
+    @let isFree = isTableEffectivelyFree(t);
+    <div [id]="'tableCard_' + t.id" [attr.data-table-status]="isFree ? 'Free' : t.status" (click)="onTableClick(t)"
+      class="aspect-square border rounded-2xl overflow-hidden flex flex-col justify-between shadow-xs hover:shadow-lg transition-all cursor-pointer group active:scale-[0.98]"
+      [class]="!isFree
+                 ? 'bg-[#182232] text-slate-100 border-slate-700/90 ring-1 ring-slate-600/50 shadow-md'
+                 : 'bg-slate-100 dark:bg-slate-200 text-slate-900 border-slate-300 hover:border-primary/70'">
+      <!-- Top Row: Timer (Left) & Status Badge (Right) -->
+      <div class="px-2.5 pt-2 sm:px-3 sm:pt-2.5 flex items-center justify-between gap-1 shrink-0 min-w-0">
+        @if (!isFree && t.startedAt) {
+        <div [id]="'tableCardTimer_' + t.id" class="flex items-center gap-1 text-[10px] sm:text-[11px] font-mono font-bold text-slate-200 whitespace-nowrap shrink-0 tabular-nums leading-none">
+          <span class="material-symbols-outlined text-[12px] sm:text-[13px] shrink-0" [class]="getTimerSeverity(t.startedAt) === 'long'
+                          ? 'text-rose-400'
+                          : getTimerSeverity(t.startedAt) === 'moderate'
+                            ? 'text-amber-400'
+                            : 'text-emerald-400'">schedule</span>
+          <span class="whitespace-nowrap">{{ getTableElapsedTime(t.startedAt) }}</span>
+        </div>
+        } @else {
+        <span></span>
+        }
+
+        <span [class]="isFree
+                ? 'bg-emerald-600/15 text-emerald-800 border border-emerald-600/25'
+                : t.status === 'Billing'
+                  ? 'bg-blue-500/25 text-blue-200 border border-blue-400/40'
+                  : 'bg-slate-700/80 text-slate-100 border border-slate-500/50'"
+          class="px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase tracking-wider shrink-0 whitespace-nowrap leading-tight">
+          {{ isFree ? 'Free' : t.status }}
+        </span>
+      </div>
+
+      <!-- Center Body: Icon + Full Table Name + Items Count -->
+      <div class="px-2.5 py-1 flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-0.5 sm:gap-1">
+        <span class="material-symbols-outlined text-[20px] sm:text-[26px]"
+          [class]="!isFree ? 'text-slate-300/75' : 'text-slate-500/70'">table_restaurant</span>
+
+        <h4 class="text-sm sm:text-base font-extrabold leading-tight break-words w-full transition-colors"
+          [class]="!isFree ? 'text-white group-hover:text-emerald-300' : 'text-slate-900 group-hover:text-primary'">
+          {{ t.name }}
+        </h4>
+
+        @if (!isFree) {
+        <p class="text-[10px] sm:text-[11px] font-medium text-slate-300 tabular-nums leading-tight">{{ t.activeItemCount }} {{ t.activeItemCount === 1 ? 'item' :
+          'items' }}</p>
+        } @else {
+        <p class="text-[10px] sm:text-[11px] font-medium text-slate-500 leading-tight">Available</p>
+        }
+      </div>
+
+      <!-- Bottom Footer: Billed Value (Occupied) or Take Order CTA (Free) -->
+      @if (!isFree) {
+      <div
+        class="bg-[#0f1724] border-t border-slate-700/80 px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center justify-between gap-1.5 shrink-0">
+        <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-300">Billed</span>
+        <span [id]="'tableBilledValue_' + t.id" class="text-xs sm:text-sm font-black text-white tabular-nums whitespace-nowrap">
+          ₹ {{ t.activeTotal ?? 0 }}
+        </span>
+      </div>
+      } @else {
+      <div class="px-2.5 pb-2 sm:px-3 sm:pb-2.5 shrink-0">
+        <button (click)="$event.stopPropagation(); goToPOS(t.id)"
+          class="w-full min-h-[36px] sm:min-h-[40px] px-2 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-900 hover:border-primary font-bold text-[11px] hover:bg-slate-50 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shadow-2xs">
+          <span class="material-symbols-outlined text-[14px]">add</span> Take Order
+        </button>
+      </div>
+      }
+    </div>
+    }
+  </div>
+
+  <!-- Loading State -->
+  @if (api.tables().length === 0 && loading.isLoading()) {
+  <div class="flex items-center justify-center py-20 text-on-surface-variant gap-3">
+    <span class="material-symbols-outlined animate-spin text-3xl text-primary">sync</span>
+    <span class="text-base font-semibold">Loading restaurant floor plan...</span>
+  </div>
+  }
+</div>

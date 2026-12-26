@@ -1,0 +1,97 @@
+# ============================================================================
+# Dosamania Restaurant Management System - .gitignore
+# ============================================================================
+
+# --- Environment & Local Secrets ---
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# --- .NET / ASP.NET Core / Visual Studio ---
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+publish/
+artifacts/
+.vs/
+*.user
+*.suo
+*.rsuser
+*.userosscache
+*.sln.docstates
+*.pdb
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+*.[Pp]ublish.xml
+*.azurePubxml
+*.pubxml
+*.publishproj
+*.mdf
+*.ldf
+*.ndf
+
+# --- Node / Angular ---
+node_modules/
+dist/
+out-tsc/
+.angular/
+.sass-cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Tests, Coverage & Playwright ---
+[Tt]est[Rr]esult*/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# --- Docker Export Archives (>100 MB GitHub limit) ---
+Dosamania-Docker-Images/
+Dosamania-Docker-Bundle.zip
+Dosamania-Docker-Images.zip
+*.tar
+
+# --- Logs, Scratch & Temp Files ---
+*.log
+*.tmp
+*.bak
+scratch/
+
+# --- IDEs & Editors ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+!.vscode/mcp.json
+*.code-workspace
+.history/
+.idea/
+*.sln.iml
+
+# --- OS Generated Files ---
+.DS_Store
+AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+*.swp
+*~

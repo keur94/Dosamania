@@ -1,0 +1,269 @@
+<div
+  class="p-3 sm:p-5 lg:p-8 h-full overflow-y-auto bg-background w-full pb-6 lg:pb-8 touch-pan-y overscroll-y-contain">
+  <div class="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-3 sm:gap-4 mb-6 sm:mb-8">
+    <div>
+      <div class="flex items-center gap-2 mb-1">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-on-surface tracking-tight">Today's Overview</h2>
+
+      </div>
+      <p class="text-on-surface-variant text-xs font-medium">{{ todayDateStr }}</p>
+    </div>
+    <button (click)="refresh()"
+      class="px-3.5 py-2 border border-outline-variant bg-surface-container-low hover:bg-surface-container-high rounded-xl text-xs font-bold uppercase tracking-wider text-on-surface transition-all flex items-center gap-2 cursor-pointer shadow-xs active:scale-95">
+      <span class="material-symbols-outlined text-[16px]" [class.animate-spin]="loading.isLoading()">refresh</span>
+      <span>{{ loading.isLoading() ? 'Updating...' : 'Refresh' }}</span>
+    </button>
+  </div>
+
+  <!-- Metric Cards -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
+    <!-- Revenue -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden group">
+      <div
+        class="absolute -right-2 -top-2 w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-primary/5 group-hover:bg-primary/10 transition-colors pointer-events-none flex items-center justify-center">
+        <span class="material-symbols-outlined text-2xl sm:text-4xl text-primary opacity-40">payments</span>
+      </div>
+      <p
+        class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant mb-1 sm:mb-2">
+        Today's Revenue</p>
+      <h3 class="text-xl sm:text-2xl md:text-3xl font-black text-primary mb-1 tracking-tight tabular-nums">₹{{
+        summary()?.totalRevenue?.toFixed(2) || '0.00' }}</h3>
+      <div
+        class="flex flex-wrap items-center gap-2 text-[10px] sm:text-[11px] text-on-surface-variant mt-1.5 font-semibold">
+        <span class="flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 font-bold">
+          <span class="material-symbols-outlined text-[13px]">payments</span>
+          Cash: ₹{{ summary()?.cashRevenue?.toFixed(0) || '0' }}
+        </span>
+        <span>•</span>
+        <span class="flex items-center gap-0.5 text-blue-600 dark:text-blue-400 font-bold">
+          <span class="material-symbols-outlined text-[13px]">qr_code_scanner</span>
+          UPI: ₹{{ summary()?.upiRevenue?.toFixed(0) || '0' }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Orders -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden group">
+      <div
+        class="absolute -right-2 -top-2 w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-blue-500/5 group-hover:bg-blue-500/10 transition-colors pointer-events-none flex items-center justify-center">
+        <span class="material-symbols-outlined text-2xl sm:text-4xl text-blue-500 opacity-40">receipt_long</span>
+      </div>
+      <p
+        class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant mb-1 sm:mb-2">
+        Total Orders</p>
+      <h3 class="text-xl sm:text-2xl md:text-3xl font-black text-on-surface mb-1 tracking-tight tabular-nums">{{
+        summary()?.totalOrders || 0 }}</h3>
+      <div class="flex items-center gap-1.5 text-[11px] sm:text-xs text-on-surface-variant mt-1.5 font-medium">
+        <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+        <span>Avg ₹{{ summary()?.averageOrderValue?.toFixed(0) || '0' }}</span>
+      </div>
+    </div>
+
+    <!-- Active Tables -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden group">
+      <div
+        class="absolute -right-2 -top-2 w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-amber-500/5 group-hover:bg-amber-500/10 transition-colors pointer-events-none flex items-center justify-center">
+        <span class="material-symbols-outlined text-2xl sm:text-4xl text-amber-500 opacity-40">table_restaurant</span>
+      </div>
+      <p
+        class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant mb-1 sm:mb-2">
+        Active Tables</p>
+      <h3 class="text-xl sm:text-2xl md:text-3xl font-black text-on-surface mb-1 tracking-tight tabular-nums">{{
+        getActiveTablesCount() }} <span class="text-xs sm:text-base font-semibold text-on-surface-variant">/ {{
+          api.tables().length || 14 }}</span></h3>
+      <div class="w-full bg-surface-container-high rounded-full h-2 mt-2 sm:mt-3 overflow-hidden">
+        <div class="bg-primary h-2 rounded-full transition-all duration-500"
+          [style.width.%]="(getActiveTablesCount() / (api.tables().length || 14)) * 100"></div>
+      </div>
+    </div>
+
+    <!-- Expenses -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden group">
+      <div
+        class="absolute -right-2 -top-2 w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-rose-500/5 group-hover:bg-rose-500/10 transition-colors pointer-events-none flex items-center justify-center">
+        <span
+          class="material-symbols-outlined text-2xl sm:text-4xl text-rose-500 opacity-40">account_balance_wallet</span>
+      </div>
+      <p
+        class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant mb-1 sm:mb-2">
+        Total Expenses</p>
+      <h3 class="text-xl sm:text-2xl md:text-3xl font-black text-rose-500 mb-1 tracking-tight tabular-nums">₹{{
+        summary()?.totalExpenses?.toFixed(2) || '0.00' }}</h3>
+      <div class="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold mt-1.5"
+        [class]="(summary()?.netProfit || 0) >= 0 ? 'text-primary' : 'text-rose-500'">
+        <span class="w-1.5 h-1.5 rounded-full"
+          [class]="(summary()?.netProfit || 0) >= 0 ? 'bg-primary' : 'bg-rose-500'"></span>
+        <span>Net: ₹{{ summary()?.netProfit?.toFixed(2) || '0.00' }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment Collections Breakdown (Cash vs UPI) -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-6 sm:mb-8">
+    <!-- Cash Revenue Card -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]">payments</span>
+        </div>
+        <div>
+          <p class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">Cash
+            Collection</p>
+          <h4 class="text-lg sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+            ₹{{ summary()?.cashRevenue?.toFixed(2) || '0.00' }}
+          </h4>
+        </div>
+      </div>
+      <span
+        class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+        Cash In Drawer
+      </span>
+    </div>
+
+    <!-- UPI Revenue Card -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl p-4 sm:p-5 shadow-xs flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]">qr_code_scanner</span>
+        </div>
+        <div>
+          <p class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">UPI
+            Collection</p>
+          <h4 class="text-lg sm:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+            ₹{{ summary()?.upiRevenue?.toFixed(2) || '0.00' }}
+          </h4>
+        </div>
+      </div>
+      <span
+        class="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+        Online QR / Bank
+      </span>
+    </div>
+  </div>
+
+  <!-- Content Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+    <!-- Recent Orders -->
+    <div
+      class="lg:col-span-2 bg-surface-container-lowest border border-outline-variant/60 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+      <div
+        class="p-4 sm:p-5 sm:px-6 border-b border-outline-variant/50 flex justify-between items-center bg-surface-container-low/50">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary text-[20px]">history</span>
+          <h3 class="text-sm sm:text-base font-extrabold text-on-surface">Recent Orders</h3>
+        </div>
+        <a routerLink="/pos"
+          class="text-xs font-bold uppercase tracking-wider text-primary hover:underline cursor-pointer flex items-center gap-1">
+          <span>POS Terminal</span>
+          <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+        </a>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[480px]">
+          <thead>
+            <tr class="bg-surface-container-low/80 border-b border-outline-variant/50">
+              <th
+                class="p-3 sm:p-3.5 px-4 sm:px-5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">
+                Order ID</th>
+              <th
+                class="p-3 sm:p-3.5 px-4 sm:px-5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">
+                Table</th>
+              <th
+                class="p-3 sm:p-3.5 px-4 sm:px-5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">
+                Status</th>
+              <th
+                class="p-3 sm:p-3.5 px-4 sm:px-5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">
+                Items</th>
+              <th
+                class="p-3 sm:p-3.5 px-4 sm:px-5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant">
+                Amount</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/30">
+            @for (order of recentOrders(); track order.id) {
+            <tr class="hover:bg-surface-container-low/50 transition-colors">
+              <td class="p-3 sm:p-3.5 px-4 sm:px-5 font-extrabold text-xs text-on-surface tabular-nums">#ORD-{{
+                padId(order.id) }}</td>
+              <td class="p-3 sm:p-3.5 px-4 sm:px-5 text-xs font-semibold text-on-surface">{{ order.tableName }}</td>
+              <td class="p-3 sm:p-3.5 px-4 sm:px-5">
+                <span [class]="getStatusClass(order.status)"
+                  class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider">
+                  {{ order.status }}
+                </span>
+              </td>
+              <td class="p-3 sm:p-3.5 px-4 sm:px-5 text-xs text-on-surface-variant font-medium">{{ order.items.length }}
+                items</td>
+              <td class="p-3 sm:p-3.5 px-4 sm:px-5 font-bold text-xs text-primary tabular-nums">₹{{
+                order.subtotal.toFixed(2) }}</td>
+            </tr>
+            }
+            @if (recentOrders().length === 0) {
+            <tr>
+              <td colspan="5" class="p-8 text-center text-xs text-on-surface-variant">No orders today yet.</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Top Dishes -->
+    <div
+      class="bg-surface-container-lowest border border-outline-variant/60 rounded-2xl shadow-sm p-4 sm:p-6 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center gap-2 mb-3 sm:mb-4 pb-2.5 sm:pb-3 border-b border-outline-variant/50">
+          <span class="material-symbols-outlined text-amber-500 text-[20px]">local_fire_department</span>
+          <h3 class="text-sm sm:text-base font-extrabold text-on-surface">Top Dishes Today</h3>
+        </div>
+
+        <div class="flex-1 flex flex-col gap-2.5 sm:gap-3.5">
+          @for (dish of summary()?.topDishes?.slice(0, 5) || []; track (dish.productId + '_' + dish.productName); let i = $index) {
+          <div
+            class="flex items-center justify-between p-2 rounded-xl hover:bg-surface-container-low transition-colors">
+            <div class="flex items-center gap-2.5 sm:gap-3">
+              <div
+                class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center font-black text-xs shadow-xs"
+                [class]="i === 0 ? 'bg-amber-400 text-slate-950' : (i === 1 ? 'bg-slate-300 text-slate-900' : (i === 2 ? 'bg-amber-700 text-white' : 'bg-surface-container-high text-on-surface-variant'))">
+                {{ i + 1 }}
+              </div>
+              <div>
+                <p class="text-xs font-bold text-on-surface leading-tight">{{ dish.productName }}</p>
+                <p class="text-[10px] sm:text-[11px] text-on-surface-variant mt-0.5 font-medium">{{ dish.totalQuantity
+                  }} ordered</p>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold text-primary tabular-nums">₹{{ dish.totalRevenue.toFixed(0) }}</span>
+          </div>
+          }
+          @if (!summary()?.topDishes?.length) {
+          <div class="py-8 text-center text-on-surface-variant text-xs">No orders recorded yet today</div>
+          }
+        </div>
+      </div>
+
+      <!-- Category split bar -->
+      @if (summary()?.categoryBreakdown?.length) {
+      <div class="pt-3 sm:pt-4 border-t border-outline-variant/40 mt-3 sm:mt-4">
+        <div class="w-full bg-surface-container-high rounded-full h-2.5 flex overflow-hidden shadow-inner">
+          @for (cat of summary()?.categoryBreakdown?.slice(0, 4) || []; track cat.categoryName; let i = $index) {
+          <div [class]="catColors[i % catColors.length]" class="h-full transition-all duration-500"
+            [style.width.%]="getCatPercent(cat.revenue)" [title]="cat.categoryName"></div>
+          }
+        </div>
+        <div class="flex items-center justify-between mt-2 text-[10px] font-bold text-on-surface-variant">
+          <span class="uppercase tracking-wider">Category Revenue Split</span>
+          <span class="text-primary font-extrabold">Active</span>
+        </div>
+      </div>
+      }
+    </div>
+  </div>
+</div>

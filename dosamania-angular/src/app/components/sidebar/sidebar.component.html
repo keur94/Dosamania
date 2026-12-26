@@ -1,0 +1,293 @@
+<!-- Tablet Expanded Backdrop Scrim (768px-1023px only) -->
+@if (nav.tabletRailMode() === 'expanded') {
+  <div
+    class="hidden md:block lg:hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[60] transition-opacity"
+    (click)="nav.collapseToRail()"
+    aria-hidden="true"></div>
+}
+
+<!-- Layout Spacer keeping main content aligned beside the rail/sidebar without layout jumps -->
+<div
+  class="hidden md:block shrink-0 transition-[width] duration-200 ease-out"
+  [class.md:w-16]="nav.tabletRailMode() !== 'collapsed'"
+  [class.md:w-0]="nav.tabletRailMode() === 'collapsed'"
+  [class.lg:w-[260px]]="true"
+  [class.xl:w-[272px]]="true"
+  aria-hidden="true"></div>
+
+<!-- Persistent Laptop Sidebar (1024px+) & Collapsible Tablet Icon Rail (768px-1023px) -->
+<aside
+  id="appSidebar"
+  aria-label="Primary Navigation"
+  [attr.inert]="nav.tabletRailMode() === 'collapsed' ? true : null"
+  class="hidden md:flex fixed left-0 top-0 bottom-0 z-[70] bg-sidebar border-r border-outline-variant flex-col select-none transition-[width,transform] duration-200 ease-out shadow-xl lg:shadow-none"
+  [class.w-16]="nav.tabletRailMode() === 'rail'"
+  [class.w-[260px]]="nav.tabletRailMode() === 'expanded'"
+  [class.w-0]="nav.tabletRailMode() === 'collapsed'"
+  [class.border-r-0]="nav.tabletRailMode() === 'collapsed'"
+  [class.-translate-x-full]="nav.tabletRailMode() === 'collapsed'"
+  [class.overflow-hidden]="nav.tabletRailMode() === 'collapsed'"
+  [class.lg:w-[260px]]="true"
+  [class.xl:w-[272px]]="true"
+  [class.lg:border-r]="true"
+  [class.lg:translate-x-0]="true"
+  [class.lg:overflow-visible]="true">
+
+  <!-- Top Brand & Tablet Rail Expand/Collapse Header -->
+  <div
+    class="h-16 shrink-0 border-b border-outline-variant/80 flex items-center"
+    [class.justify-center]="nav.tabletRailMode() === 'rail'"
+    [class.px-1.5]="nav.tabletRailMode() === 'rail'"
+    [class.justify-between]="nav.tabletRailMode() !== 'rail'"
+    [class.px-4]="nav.tabletRailMode() !== 'rail'"
+    [class.lg:justify-between]="true"
+    [class.lg:px-4]="true">
+
+    <!-- Tablet Rail Mode: Single 48x48 Expand Button -->
+    @if (nav.tabletRailMode() === 'rail') {
+      <button
+        id="tabletRailExpandBtn"
+        type="button"
+        (click)="nav.toggleTabletRailExpanded()"
+        title="Expand navigation rail"
+        aria-label="Expand navigation rail"
+        aria-expanded="false"
+        class="lg:hidden w-12 h-12 shrink-0 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 flex items-center justify-center transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <app-icon name="chevron-right" [size]="20"></app-icon>
+      </button>
+    }
+
+    <!-- Brand Identity (Shown on Laptop 1024px+ or Tablet Expanded) -->
+    <div
+      class="items-center gap-3 min-w-0"
+      [class.hidden]="nav.tabletRailMode() === 'rail'"
+      [class.flex]="nav.tabletRailMode() !== 'rail'"
+      [class.lg:flex]="true">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-emerald-600 text-on-primary flex items-center justify-center shadow-md shadow-primary/20 shrink-0">
+        <app-icon name="brand" [size]="22"></app-icon>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <h1 class="font-extrabold text-base tracking-tight text-on-surface truncate">Dosamania</h1>
+          <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-primary/15 text-primary border border-primary/25 shrink-0">POS</span>
+        </div>
+        <p class="text-[11px] text-on-surface-variant font-medium truncate">Restaurant Ops</p>
+      </div>
+    </div>
+
+    <!-- Tablet Expanded Mode: Collapse back to 64px Rail (48x48 target) -->
+    @if (nav.tabletRailMode() === 'expanded') {
+      <button
+        id="tabletRailCollapseBtn"
+        type="button"
+        (click)="nav.collapseToRail()"
+        title="Collapse to icon rail"
+        aria-label="Collapse to icon rail"
+        aria-expanded="true"
+        class="lg:hidden w-12 h-12 rounded-xl hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+        <app-icon name="chevron-left" [size]="20"></app-icon>
+      </button>
+    }
+  </div>
+
+  <!-- Navigation Links (Scrollable for Tablet Landscape & Small Laptop Heights) -->
+  <nav
+    class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y flex flex-col gap-1.5 py-3"
+    [class.items-center]="nav.tabletRailMode() === 'rail'"
+    [class.px-1.5]="nav.tabletRailMode() === 'rail'"
+    [class.px-3]="nav.tabletRailMode() !== 'rail'"
+    [class.lg:items-stretch]="true"
+    [class.lg:px-3]="true"
+    aria-label="Sidebar modules">
+
+    <!-- Operations Section Label -->
+    @if (metrics.operationsNavItems().length > 0) {
+      <div
+        class="px-3 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant"
+        [class.hidden]="nav.tabletRailMode() === 'rail'"
+        [class.lg:block]="true">
+        Floor & Billing
+      </div>
+    }
+
+    @for (item of metrics.operationsNavItems(); track item.id) {
+      @let badge = metrics.getBadgeCount(item.routeKey);
+      <a
+        [routerLink]="item.route"
+        [attr.routerLink]="item.route"
+        routerLinkActive="bg-emerald-600 dark:bg-emerald-400 !text-white dark:!text-slate-950 font-black shadow-md shadow-emerald-600/20 active-nav-tab"
+        #rlaOps="routerLinkActive"
+        [attr.aria-current]="rlaOps.isActive ? 'page' : null"
+        [attr.aria-label]="item.label + (badge > 0 ? ', ' + metrics.getBadgeAriaLabel(item.routeKey) : '')"
+        [title]="item.label + ' (' + item.shortcutHint + ')'"
+        (click)="nav.collapseToRail()"
+        class="relative shrink-0 min-h-[48px] min-w-[48px] rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/70 transition-colors cursor-pointer group flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        [class.w-12]="nav.tabletRailMode() === 'rail'"
+        [class.h-12]="nav.tabletRailMode() === 'rail'"
+        [class.justify-center]="nav.tabletRailMode() === 'rail'"
+        [class.px-3]="nav.tabletRailMode() !== 'rail'"
+        [class.gap-3]="nav.tabletRailMode() !== 'rail'"
+        [class.justify-between]="nav.tabletRailMode() !== 'rail'"
+        [class.lg:w-full]="true"
+        [class.lg:px-3]="true"
+        [class.lg:justify-between]="true">
+
+        <div class="flex items-center gap-3 min-w-0">
+          <app-icon [name]="item.icon" [size]="20"></app-icon>
+          <span
+            class="text-xs font-bold truncate"
+            [class.hidden]="nav.tabletRailMode() === 'rail'"
+            [class.lg:inline]="true">
+            {{ item.label }}
+          </span>
+        </div>
+
+        <!-- Rail Mode Corner Badge (Tablet 64px Rail) -->
+        @if (badge > 0) {
+          <span
+            [class.hidden]="nav.tabletRailMode() !== 'rail'"
+            [class.lg:hidden]="true"
+            class="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center tabular-nums shadow-xs pointer-events-none">
+            {{ badge }}
+          </span>
+        }
+
+        <!-- Expanded / Laptop Right Badges & Keyboard Shortcut Hint -->
+        <div
+          class="items-center gap-1.5 shrink-0"
+          [class.hidden]="nav.tabletRailMode() === 'rail'"
+          [class.flex]="nav.tabletRailMode() !== 'rail'"
+          [class.lg:flex]="true">
+          @if (badge > 0) {
+            <span class="min-w-[22px] h-5 px-1.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black flex items-center justify-center tabular-nums">
+              {{ badge }}
+            </span>
+          }
+          <kbd class="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-outline-variant/80 bg-surface-container-low/80 text-[10px] font-bold text-on-surface-variant tabular-nums group-hover:text-on-surface">
+            {{ item.shortcutHint }}
+          </kbd>
+        </div>
+      </a>
+    }
+
+    <!-- Admin Section Label -->
+    @if (metrics.adminNavItems().length > 0) {
+      <div
+        class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant border-t border-outline-variant/40 mt-1"
+        [class.hidden]="nav.tabletRailMode() === 'rail'"
+        [class.lg:block]="true">
+        Admin & Backoffice
+      </div>
+      @if (nav.tabletRailMode() === 'rail') {
+        <div class="lg:hidden w-8 border-t border-outline-variant/60 my-1" aria-hidden="true"></div>
+      }
+    }
+
+    @for (item of metrics.adminNavItems(); track item.id) {
+      @let badge = metrics.getBadgeCount(item.routeKey);
+      <a
+        [routerLink]="item.route"
+        [attr.routerLink]="item.route"
+        routerLinkActive="bg-emerald-600 dark:bg-emerald-400 !text-white dark:!text-slate-950 font-black shadow-md shadow-emerald-600/20 active-nav-tab"
+        #rlaAdmin="routerLinkActive"
+        [attr.aria-current]="rlaAdmin.isActive ? 'page' : null"
+        [attr.aria-label]="item.label + (badge > 0 ? ', ' + metrics.getBadgeAriaLabel(item.routeKey) : '')"
+        [title]="item.label + ' (' + item.shortcutHint + ')'"
+        (click)="nav.collapseToRail()"
+        class="relative shrink-0 min-h-[48px] min-w-[48px] rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/70 transition-colors cursor-pointer group flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        [class.w-12]="nav.tabletRailMode() === 'rail'"
+        [class.h-12]="nav.tabletRailMode() === 'rail'"
+        [class.justify-center]="nav.tabletRailMode() === 'rail'"
+        [class.px-3]="nav.tabletRailMode() !== 'rail'"
+        [class.gap-3]="nav.tabletRailMode() !== 'rail'"
+        [class.justify-between]="nav.tabletRailMode() !== 'rail'"
+        [class.lg:w-full]="true"
+        [class.lg:px-3]="true"
+        [class.lg:justify-between]="true">
+
+        <div class="flex items-center gap-3 min-w-0">
+          <app-icon [name]="item.icon" [size]="20"></app-icon>
+          <span
+            class="text-xs font-bold truncate"
+            [class.hidden]="nav.tabletRailMode() === 'rail'"
+            [class.lg:inline]="true">
+            {{ item.label }}
+          </span>
+        </div>
+
+        @if (badge > 0) {
+          <span
+            [class.hidden]="nav.tabletRailMode() !== 'rail'"
+            [class.lg:hidden]="true"
+            class="absolute top-1 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center tabular-nums shadow-xs pointer-events-none">
+            {{ badge }}
+          </span>
+        }
+
+        <div
+          class="items-center gap-1.5 shrink-0"
+          [class.hidden]="nav.tabletRailMode() === 'rail'"
+          [class.flex]="nav.tabletRailMode() !== 'rail'"
+          [class.lg:flex]="true">
+          @if (badge > 0) {
+            <span class="min-w-[22px] h-5 px-1.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black flex items-center justify-center tabular-nums">
+              {{ badge }}
+            </span>
+          }
+          <kbd class="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded border border-outline-variant/80 bg-surface-container-low/80 text-[10px] font-bold text-on-surface-variant tabular-nums group-hover:text-on-surface">
+            {{ item.shortcutHint }}
+          </kbd>
+        </div>
+      </a>
+    }
+  </nav>
+
+  <!-- Sidebar Footer: User Profile & 48x48 Logout -->
+  @if (auth.currentUser(); as user) {
+    <div
+      class="shrink-0 border-t border-outline-variant/70 py-2"
+      [class.px-1.5]="nav.tabletRailMode() === 'rail'"
+      [class.flex]="nav.tabletRailMode() === 'rail'"
+      [class.justify-center]="nav.tabletRailMode() === 'rail'"
+      [class.px-3]="nav.tabletRailMode() !== 'rail'"
+      [class.lg:block]="true"
+      [class.lg:px-3]="true">
+      <div
+        class="flex items-center rounded-2xl border border-outline-variant/70 bg-surface-container-low"
+        [class.p-0]="nav.tabletRailMode() === 'rail'"
+        [class.border-transparent]="nav.tabletRailMode() === 'rail'"
+        [class.bg-transparent]="nav.tabletRailMode() === 'rail'"
+        [class.justify-between]="nav.tabletRailMode() !== 'rail'"
+        [class.p-1.5]="nav.tabletRailMode() !== 'rail'"
+        [class.lg:justify-between]="true"
+        [class.lg:p-1.5]="true"
+        [class.lg:border-outline-variant/70]="true"
+        [class.lg:bg-surface-container-low]="true">
+
+        <div
+          class="items-center gap-2.5 min-w-0 pl-1.5"
+          [class.hidden]="nav.tabletRailMode() === 'rail'"
+          [class.flex]="nav.tabletRailMode() !== 'rail'"
+          [class.lg:flex]="true">
+          <div class="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center font-black text-xs shrink-0">
+            {{ user.username.slice(0, 2).toUpperCase() }}
+          </div>
+          <div class="min-w-0">
+            <div id="sidebarUsername" class="text-xs font-bold text-on-surface truncate">{{ user.username }}</div>
+            <div id="sidebarUserRole" class="text-[10px] font-bold text-primary truncate uppercase tracking-wider">{{ user.role }}</div>
+          </div>
+        </div>
+
+        <button
+          id="sidebarLogoutBtn"
+          type="button"
+          (click)="logout()"
+          title="Sign Out ({{ user.username }})"
+          aria-label="Logout"
+          class="w-12 h-12 shrink-0 rounded-xl text-on-surface-variant hover:text-error hover:bg-error-container/30 transition-colors cursor-pointer flex items-center justify-center active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error">
+          <app-icon name="logout" [size]="19"></app-icon>
+        </button>
+      </div>
+    </div>
+  }
+</aside>
