@@ -1,22 +1,34 @@
+using Microsoft.Extensions.Options;
+using DosamaniaApi.Options;
+using DosamaniaApi.Services.Interfaces;
+
 namespace DosamaniaApi.Services;
 
 public class TableAutoReleaseHostedService : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<TableAutoReleaseHostedService> _logger;
-    private readonly TimeSpan _checkInterval = TimeSpan.FromMinutes(1);
+    private readonly PosOptions _posOptions;
 
-    public TableAutoReleaseHostedService(IServiceProvider serviceProvider, ILogger<TableAutoReleaseHostedService> logger)
+    public TableAutoReleaseHostedService(
+        IServiceProvider serviceProvider,
+        ILogger<TableAutoReleaseHostedService> logger,
+        IOptions<PosOptions> posOptions)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _posOptions = posOptions.Value;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("TableAutoReleaseHostedService started. Monitoring tables not billed for 10+ hours.");
+        var checkInterval = TimeSpan.FromMinutes(Math.Max(1, _posOptions.TableCleanupCheckIntervalMinutes));
+        _logger.LogInformation(
+            "TableAutoReleaseHostedService started. Monitoring tables not billed for {TimeoutHours}+ hours (interval: {IntervalMinutes}m).",
+            _posOptions.StaleTableTimeoutHours,
+            checkInterval.TotalMinutes);
 
-        using var timer = new PeriodicTimer(_checkInterval);
+        using var timer = new PeriodicTimer(checkInterval);
 
         while (!stoppingToken.IsCancellationRequested)
         {

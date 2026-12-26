@@ -1,18 +1,37 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
+using Microsoft.Extensions.Options;
 using DosamaniaApi.DTOs;
+using DosamaniaApi.Options;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class MaintenanceService : IMaintenanceService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IBillRepository _billRepository;
+    private readonly IExpenseRepository _expenseRepository;
+    private readonly ITableRepository _tableRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IPosRealtimeNotifier _notifier;
+    private readonly PosOptions _posOptions;
 
-    public MaintenanceService(DosamaniaDbContext db, IPosRealtimeNotifier notifier)
+    public MaintenanceService(
+        IOrderRepository orderRepository,
+        IBillRepository billRepository,
+        IExpenseRepository expenseRepository,
+        ITableRepository tableRepository,
+        IUnitOfWork unitOfWork,
+        IPosRealtimeNotifier notifier,
+        IOptions<PosOptions> posOptions)
     {
-        _db = db;
+        _orderRepository = orderRepository;
+        _billRepository = billRepository;
+        _expenseRepository = expenseRepository;
+        _tableRepository = tableRepository;
+        _unitOfWork = unitOfWork;
         _notifier = notifier;
+        _posOptions = posOptions.Value;
     }
 
     public Task<ResetTransactionsResultDto> ResetTransactionsAsync(CancellationToken cancellationToken = default)
@@ -31,48 +50,27 @@ public class MaintenanceService : IMaintenanceService
 
     private async Task<ResetTransactionsResultDto> ClearTransactionsAsync(DateTime? start, DateTime? end, CancellationToken cancellationToken)
     {
-        var ordersQuery = _db.Orders.AsQueryable();
-        var expensesQuery = _db.Expenses.AsQueryable();
-
-        if (start.HasValue && end.HasValue)
-        {
-            ordersQuery = ordersQuery.Where(o => o.CreatedAt >= start.Value && o.CreatedAt < end.Value);
-            expensesQuery = expensesQuery.Where(e => e.Date >= start.Value && e.Date < end.Value);
-        }
-
-        var orders = await ordersQuery.ToListAsync(cancellationToken);
+        var orders = await _orderRepository.GetByDateRangeAsync(start, end, cancellationToken);
         var orderIds = orders.Select(o => o.Id).ToList();
 
-        var bills = (start.HasValue && end.HasValue)
-            ? await _db.Bills
-                .Where(b => (b.CreatedAt >= start.Value && b.CreatedAt < end.Value) || orderIds.Contains(b.OrderId))
-                .ToListAsync(cancellationToken)
-            : await _db.Bills.ToListAsync(cancellationToken);
+        var bills = await _billRepository.GetForCleanupAsync(start, end, orderIds, cancellationToken);
+        var orderItems = await _orderRepository.GetItemsByOrderIdsAsync(
+            start.HasValue && end.HasValue ? orderIds : null,
+            cancellationToken);
+        var expenses = await _expenseRepository.GetAllAsync(start, end, cancellationToken);
 
-        var orderItems = (start.HasValue && end.HasValue)
-            ? await _db.OrderItems.Where(oi => orderIds.Contains(oi.OrderId)).ToListAsync(cancellationToken)
-            : await _db.OrderItems.ToListAsync(cancellationToken);
+        await _billRepository.DeleteRangeAsync(bills, cancellationToken);
+        await _orderRepository.DeleteItemsRangeAsync(orderItems, cancellationToken);
+        await _orderRepository.DeleteRangeAsync(orders, cancellationToken);
+        await _expenseRepository.DeleteRangeAsync(expenses, cancellationToken);
 
-        var expenses = await expensesQuery.ToListAsync(cancellationToken);
-
-        _db.Bills.RemoveRange(bills);
-        _db.OrderItems.RemoveRange(orderItems);
-        _db.Orders.RemoveRange(orders);
-        _db.Expenses.RemoveRange(expenses);
-
-        var removedOrderIds = orderIds.ToHashSet();
-        var removedBillIds = bills.Select(b => b.Id).ToHashSet();
-
+        var removedBillIds = bills.Select(b => b.Id).ToList();
         var remainingReferencedTableIds = new HashSet<int>();
         var remainingOpenTableIds = new HashSet<int>();
 
         if (start.HasValue && end.HasValue)
         {
-            var remainingOrderTables = await _db.Orders
-                .Where(o => o.DiningTableId != null && !removedOrderIds.Contains(o.Id))
-                .Select(o => new { TableId = o.DiningTableId!.Value, o.Status })
-                .ToListAsync(cancellationToken);
-
+            var remainingOrderTables = await _orderRepository.GetRemainingTableReferencesAsync(orderIds, cancellationToken);
             foreach (var entry in remainingOrderTables)
             {
                 remainingReferencedTableIds.Add(entry.TableId);
@@ -82,23 +80,19 @@ public class MaintenanceService : IMaintenanceService
                 }
             }
 
-            var remainingBillTableIds = await _db.Bills
-                .Where(b => b.DiningTableId != null && !removedBillIds.Contains(b.Id))
-                .Select(b => b.DiningTableId!.Value)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-
+            var remainingBillTableIds = await _billRepository.GetRemainingTableIdsAsync(removedBillIds, cancellationToken);
             foreach (var tid in remainingBillTableIds)
             {
                 remainingReferencedTableIds.Add(tid);
             }
         }
 
-        var allTables = await _db.DiningTables.ToListAsync(cancellationToken);
+        var allTables = await _tableRepository.GetAllAsync(cancellationToken);
+        var seededCount = _posOptions.SeededTableCount;
         var extraTables = allTables
-            .Where(t => (t.Id > 14 || t.Name.Contains("(Reopened")) && !remainingReferencedTableIds.Contains(t.Id))
+            .Where(t => (t.Id > seededCount || t.Name.Contains("(Reopened")) && !remainingReferencedTableIds.Contains(t.Id))
             .ToList();
-        _db.DiningTables.RemoveRange(extraTables);
+        await _tableRepository.DeleteRangeAsync(extraTables, cancellationToken);
 
         var extraTableIds = extraTables.Select(t => t.Id).ToHashSet();
         var resetTablesCount = 0;
@@ -112,7 +106,7 @@ public class MaintenanceService : IMaintenanceService
             }
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.NotifyAsync("TransactionsReset", cancellationToken: cancellationToken);
 
         var scopeLabel = start.HasValue

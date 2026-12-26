@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using DosamaniaApi.DTOs;
-using DosamaniaApi.Services;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Controllers;
 

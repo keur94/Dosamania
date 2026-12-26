@@ -1,37 +1,47 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
-using DosamaniaApi.Models;
+using Microsoft.Extensions.Options;
+using DosamaniaApi.Options;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class TableCleanupService : ITableCleanupService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IBillRepository _billRepository;
+    private readonly ITableRepository _tableRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<TableCleanupService> _logger;
     private readonly IPosRealtimeNotifier _notifier;
+    private readonly PosOptions _posOptions;
 
-    public TableCleanupService(DosamaniaDbContext db, ILogger<TableCleanupService> logger, IPosRealtimeNotifier notifier)
+    public TableCleanupService(
+        IOrderRepository orderRepository,
+        IBillRepository billRepository,
+        ITableRepository tableRepository,
+        IUnitOfWork unitOfWork,
+        ILogger<TableCleanupService> logger,
+        IPosRealtimeNotifier notifier,
+        IOptions<PosOptions> posOptions)
     {
-        _db = db;
+        _orderRepository = orderRepository;
+        _billRepository = billRepository;
+        _tableRepository = tableRepository;
+        _unitOfWork = unitOfWork;
         _logger = logger;
         _notifier = notifier;
+        _posOptions = posOptions.Value;
     }
 
     public async Task<int> ReleaseStaleUnbilledTablesAsync(CancellationToken cancellationToken = default)
     {
-        var cutoff = DateTime.UtcNow.AddHours(-10);
+        var timeoutHours = Math.Max(1, _posOptions.StaleTableTimeoutHours);
+        var cutoff = DateTime.UtcNow.AddHours(-timeoutHours);
         int cleanedCount = 0;
         var affectedTableIds = new HashSet<int>();
 
-        // 1. Find all dining table orders that have not been billed/paid within the last 10 hours
-        var candidateOrders = await _db.Orders
-            .Include(o => o.OrderItems)
-            .Include(o => o.Bill)
-            .Include(o => o.DiningTable)
-            .Where(o => o.DiningTableId != null &&
-                        (o.Status == "Open" || o.Status == "Completed") &&
-                        (o.Bill == null || !o.Bill.IsPaid))
-            .ToListAsync(cancellationToken);
+        // 1. Find all dining table orders that have not been billed/paid within the timeout window
+        var candidateOrders = await _orderRepository.GetUnbilledDiningOrdersAsync(cancellationToken);
 
         var staleOrders = candidateOrders.Where(o =>
         {
@@ -50,23 +60,18 @@ public class TableCleanupService : ITableCleanupService
                 affectedTableIds.Add(order.DiningTableId.Value);
             }
 
-            // Remove any unpaid bill attached to this stale order
             if (order.Bill != null && !order.Bill.IsPaid)
             {
-                _db.Bills.Remove(order.Bill);
+                await _billRepository.DeleteAsync(order.Bill, cancellationToken);
             }
 
-            // Remove items and order
-            _db.OrderItems.RemoveRange(order.OrderItems);
-            _db.Orders.Remove(order);
+            await _orderRepository.DeleteItemsRangeAsync(order.OrderItems, cancellationToken);
+            await _orderRepository.DeleteAsync(order, cancellationToken);
             cleanedCount++;
         }
 
-        // 2. Find any orphan unpaid bills for dining tables older than 10 hours
-        var staleUnpaidBills = await _db.Bills
-            .Include(b => b.Order).ThenInclude(o => o.OrderItems)
-            .Where(b => b.DiningTableId != null && !b.IsPaid && b.CreatedAt <= cutoff)
-            .ToListAsync(cancellationToken);
+        // 2. Find any orphan unpaid bills for dining tables older than the timeout window
+        var staleUnpaidBills = await _billRepository.GetStaleUnpaidDiningBillsAsync(cutoff, cancellationToken);
 
         foreach (var bill in staleUnpaidBills)
         {
@@ -77,27 +82,26 @@ public class TableCleanupService : ITableCleanupService
 
             if (bill.Order != null && (bill.Order.Bill == null || !bill.Order.Bill.IsPaid))
             {
-                _db.OrderItems.RemoveRange(bill.Order.OrderItems);
-                _db.Orders.Remove(bill.Order);
+                await _orderRepository.DeleteItemsRangeAsync(bill.Order.OrderItems, cancellationToken);
+                await _orderRepository.DeleteAsync(bill.Order, cancellationToken);
             }
 
-            _db.Bills.Remove(bill);
+            await _billRepository.DeleteAsync(bill, cancellationToken);
             cleanedCount++;
         }
 
         // 3. Reset affected dining tables and any occupied tables without valid active orders to Free
-        var allTables = await _db.DiningTables.ToListAsync(cancellationToken);
+        var allTables = await _tableRepository.GetAllAsync(cancellationToken);
         foreach (var table in allTables)
         {
             if (affectedTableIds.Contains(table.Id) ||
                 (table.Status != "Free" && table.Status != "Closed") ||
                 (table.Name.Contains("(Reopened") && table.Status != "Closed"))
             {
-                bool hasActiveOrder = await _db.Orders
-                    .AnyAsync(o => o.DiningTableId == table.Id &&
-                                   o.Status == "Open" &&
-                                   (o.UpdatedAt ?? o.CreatedAt) > cutoff,
-                              cancellationToken);
+                bool hasActiveOrder = await _orderRepository.HasOpenOrderForTableAsync(
+                    table.Id,
+                    updatedAfter: cutoff,
+                    cancellationToken: cancellationToken);
 
                 if (!hasActiveOrder)
                 {
@@ -113,9 +117,12 @@ public class TableCleanupService : ITableCleanupService
 
         if (cleanedCount > 0 || affectedTableIds.Count > 0)
         {
-            await _db.SaveChangesAsync(cancellationToken);
-            _logger.LogInformation("Auto-released {CleanedCount} stale unbilled orders/bills older than 10 hours. Freed tables: {TableIds}",
-                cleanedCount, string.Join(", ", affectedTableIds));
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation(
+                "Auto-released {CleanedCount} stale unbilled orders/bills older than {TimeoutHours} hours. Freed tables: {TableIds}",
+                cleanedCount,
+                timeoutHours,
+                string.Join(", ", affectedTableIds));
             await _notifier.NotifyAsync("TablesAutoReleased", cancellationToken: cancellationToken);
         }
 

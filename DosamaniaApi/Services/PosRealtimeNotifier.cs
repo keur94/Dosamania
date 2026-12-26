@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Hubs;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 

@@ -1,10 +1,8 @@
 using System.Security.Claims;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
-using DosamaniaApi.Services;
+using DosamaniaApi.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace DosamaniaApi.Controllers;
 
@@ -12,63 +10,32 @@ namespace DosamaniaApi.Controllers;
 [Route("api/[controller]")]
 public class AuthController : ControllerBase
 {
-    private readonly DosamaniaDbContext _context;
-    private readonly IJwtTokenService _jwtTokenService;
+    private readonly IAuthService _authService;
 
-    public AuthController(DosamaniaDbContext context, IJwtTokenService jwtTokenService)
+    public AuthController(IAuthService authService)
     {
-        _context = context;
-        _jwtTokenService = jwtTokenService;
+        _authService = authService;
     }
 
     [HttpPost("login")]
-    public async Task<ActionResult<LoginResponseDto>> Login([FromBody] LoginRequestDto request)
+    public async Task<ActionResult<LoginResponseDto>> Login([FromBody] LoginRequestDto request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
+        var result = await _authService.LoginAsync(request, cancellationToken);
+        if (result.IsUnauthorized)
         {
-            return BadRequest(new { message = "Username and password are required." });
+            return Unauthorized(new { message = result.ErrorMessage });
+        }
+        if (!result.IsSuccess)
+        {
+            return BadRequest(new { message = result.ErrorMessage });
         }
 
-        var normalizedUsername = request.Username.Trim();
-        var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Username.ToLower() == normalizedUsername.ToLower());
-
-        if (user == null)
-        {
-            return Unauthorized(new { message = "Invalid username or password." });
-        }
-
-        if (!user.IsActive)
-        {
-            return Unauthorized(new { message = "Your account is deactivated. Please contact an administrator." });
-        }
-
-        if (!string.Equals(user.Password, request.Password.Trim(), StringComparison.Ordinal))
-        {
-            return Unauthorized(new { message = "Invalid username or password." });
-        }
-
-        user.LastLoginAt = DateTime.UtcNow;
-        await _context.SaveChangesAsync();
-
-        var token = _jwtTokenService.GenerateToken(user, out var expiresAt);
-
-        return Ok(new LoginResponseDto
-        {
-            Token = token,
-            User = new AuthUserDto
-            {
-                Id = user.Id,
-                Username = user.Username,
-                Role = user.Role
-            },
-            ExpiresAt = expiresAt
-        });
+        return Ok(result.Data);
     }
 
     [Authorize]
     [HttpGet("me")]
-    public async Task<ActionResult<UserDetailDto>> GetCurrentUser()
+    public async Task<ActionResult<UserDetailDto>> GetCurrentUser(CancellationToken cancellationToken)
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
                           ?? User.FindFirst("sub")?.Value;
@@ -78,20 +45,12 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "User claim not found in token." });
         }
 
-        var user = await _context.Users.FindAsync(userId);
-        if (user == null || !user.IsActive)
+        var result = await _authService.GetCurrentUserAsync(userId, cancellationToken);
+        if (result.IsUnauthorized || result.IsNotFound)
         {
-            return Unauthorized(new { message = "User not found or inactive." });
+            return Unauthorized(new { message = result.ErrorMessage });
         }
 
-        return Ok(new UserDetailDto
-        {
-            Id = user.Id,
-            Username = user.Username,
-            Role = user.Role,
-            IsActive = user.IsActive,
-            CreatedAt = user.CreatedAt,
-            LastLoginAt = user.LastLoginAt
-        });
+        return Ok(result.Data);
     }
 }

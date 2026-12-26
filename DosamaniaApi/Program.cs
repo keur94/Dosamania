@@ -2,10 +2,11 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using DosamaniaApi;
 using DosamaniaApi.Data;
 using DosamaniaApi.Health;
 using DosamaniaApi.Hubs;
-using DosamaniaApi.Services;
+using DosamaniaApi.Options;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,25 +28,15 @@ builder.Services.AddHealthChecks()
 builder.Services.AddDbContext<DosamaniaDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Application Services
-builder.Services.AddSingleton<IPosRealtimeNotifier, PosRealtimeNotifier>();
-builder.Services.AddScoped<ITableCleanupService, TableCleanupService>();
-builder.Services.AddScoped<ITablesService, TablesService>();
-builder.Services.AddScoped<IOrdersService, OrdersService>();
-builder.Services.AddScoped<IBillsService, BillsService>();
-builder.Services.AddScoped<ICategoriesService, CategoriesService>();
-builder.Services.AddScoped<IExpensesService, ExpensesService>();
-builder.Services.AddScoped<IProductsService, ProductsService>();
-builder.Services.AddScoped<IReportsService, ReportsService>();
-builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
-builder.Services.AddScoped<IUpiQrCodesService, UpiQrCodesService>();
-builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
-builder.Services.AddHostedService<TableAutoReleaseHostedService>();
+// Application Services, Repositories, and Options
+builder.Services.AddApplicationServices(builder.Configuration);
 
 // JWT Authentication & Authorization
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "DosamaniaSuperSecretKeyForJwtAuthentication2026!#SecureTokenKey";
-var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "DosamaniaApi";
-var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "DosamaniaApp";
+var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+if (string.IsNullOrWhiteSpace(jwtOptions.Key))
+{
+    throw new InvalidOperationException("JWT signing key is not configured under 'Jwt:Key'.");
+}
 
 builder.Services.AddAuthentication(options =>
 {
@@ -59,11 +50,11 @@ builder.Services.AddAuthentication(options =>
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
-        ValidIssuer = jwtIssuer,
+        ValidIssuer = jwtOptions.Issuer,
         ValidateAudience = true,
-        ValidAudience = jwtAudience,
+        ValidAudience = jwtOptions.Audience,
         ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key)),
         ValidateLifetime = true,
         ClockSkew = TimeSpan.Zero
     };

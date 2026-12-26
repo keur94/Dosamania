@@ -1,52 +1,39 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
 using DosamaniaApi.Models;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class ProductsService : IProductsService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IProductRepository _productRepository;
+    private readonly ICategoryRepository _categoryRepository;
     private readonly ICategoriesService _categoriesService;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public ProductsService(DosamaniaDbContext db, ICategoriesService categoriesService)
+    public ProductsService(
+        IProductRepository productRepository,
+        ICategoryRepository categoryRepository,
+        ICategoriesService categoriesService,
+        IUnitOfWork unitOfWork)
     {
-        _db = db;
+        _productRepository = productRepository;
+        _categoryRepository = categoryRepository;
         _categoriesService = categoriesService;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<ProductDto>> GetAllProductsAsync(int? categoryId, bool includeInactive, CancellationToken cancellationToken = default)
     {
-        var query = _db.Products
-            .Include(p => p.Category)
-            .AsQueryable();
-
-        if (!includeInactive)
-        {
-            query = query.Where(p => p.IsActive);
-        }
-
-        if (categoryId.HasValue)
-        {
-            query = query.Where(p => p.CategoryId == categoryId.Value);
-        }
-
-        var products = await query
-            .OrderBy(p => p.Category.SortOrder)
-            .ThenBy(p => p.Id)
-            .ToListAsync(cancellationToken);
-
+        var products = await _productRepository.GetAllAsync(categoryId, includeInactive, cancellationToken);
         return products.Select(p => p.ToDto()).ToList();
     }
 
     public async Task<ProductDto?> GetProductByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        var product = await _db.Products
-            .Include(p => p.Category)
-            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-
+        var product = await _productRepository.GetByIdAsync(id, includeCategory: true, cancellationToken);
         return product?.ToDto();
     }
 
@@ -62,7 +49,7 @@ public class ProductsService : IProductsService
             return ServiceResult<ProductDto>.Failure("Price must be greater than zero");
         }
 
-        var category = await _db.Categories.FindAsync(new object[] { request.CategoryId }, cancellationToken);
+        var category = await _categoryRepository.GetByIdAsync(request.CategoryId, includeProducts: false, cancellationToken);
         if (category == null)
         {
             return ServiceResult<ProductDto>.Failure("Invalid category selected");
@@ -77,8 +64,8 @@ public class ProductsService : IProductsService
             IsActive = true
         };
 
-        _db.Products.Add(product);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _productRepository.AddAsync(product, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ServiceResult<ProductDto>.Success(new ProductDto
         {
@@ -94,10 +81,7 @@ public class ProductsService : IProductsService
 
     public async Task<ServiceResult<ProductDto>> UpdateProductAsync(int id, UpdateProductRequest request, CancellationToken cancellationToken = default)
     {
-        var product = await _db.Products
-            .Include(p => p.Category)
-            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-
+        var product = await _productRepository.GetByIdAsync(id, includeCategory: true, cancellationToken);
         if (product == null)
         {
             return ServiceResult<ProductDto>.NotFound();
@@ -113,7 +97,7 @@ public class ProductsService : IProductsService
             return ServiceResult<ProductDto>.Failure("Price must be greater than zero");
         }
 
-        var category = await _db.Categories.FindAsync(new object[] { request.CategoryId }, cancellationToken);
+        var category = await _categoryRepository.GetByIdAsync(request.CategoryId, includeProducts: false, cancellationToken);
         if (category == null)
         {
             return ServiceResult<ProductDto>.Failure("Invalid category selected");
@@ -125,7 +109,8 @@ public class ProductsService : IProductsService
         product.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
         product.IsActive = request.IsActive;
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _productRepository.UpdateAsync(product, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ServiceResult<ProductDto>.Success(new ProductDto
         {
@@ -141,14 +126,15 @@ public class ProductsService : IProductsService
 
     public async Task<ServiceResult> DeleteProductAsync(int id, CancellationToken cancellationToken = default)
     {
-        var product = await _db.Products.FindAsync(new object[] { id }, cancellationToken);
+        var product = await _productRepository.GetByIdAsync(id, includeCategory: false, cancellationToken);
         if (product == null)
         {
             return ServiceResult.NotFound();
         }
 
         product.IsActive = false;
-        await _db.SaveChangesAsync(cancellationToken);
+        await _productRepository.UpdateAsync(product, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ServiceResult.Success();
     }

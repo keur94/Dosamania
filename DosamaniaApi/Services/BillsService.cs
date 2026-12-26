@@ -1,25 +1,37 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
 using DosamaniaApi.Models;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class BillsService : IBillsService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IBillRepository _billRepository;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly ITableRepository _tableRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ITableCleanupService _cleanupService;
     private readonly ITablesService _tablesService;
     private readonly IPosRealtimeNotifier _notifier;
 
     public BillsService(
-        DosamaniaDbContext db,
+        IBillRepository billRepository,
+        IOrderRepository orderRepository,
+        IProductRepository productRepository,
+        ITableRepository tableRepository,
+        IUnitOfWork unitOfWork,
         ITableCleanupService cleanupService,
         ITablesService tablesService,
         IPosRealtimeNotifier notifier)
     {
-        _db = db;
+        _billRepository = billRepository;
+        _orderRepository = orderRepository;
+        _productRepository = productRepository;
+        _tableRepository = tableRepository;
+        _unitOfWork = unitOfWork;
         _cleanupService = cleanupService;
         _tablesService = tablesService;
         _notifier = notifier;
@@ -29,41 +41,29 @@ public class BillsService : IBillsService
     {
         await _cleanupService.ReleaseStaleUnbilledTablesAsync(cancellationToken);
 
-        var query = _db.Bills
-            .Include(b => b.Order).ThenInclude(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Include(b => b.DiningTable)
-            .AsQueryable();
+        DateTime? start = null;
+        DateTime? end = null;
 
         if (!string.IsNullOrEmpty(startDate) && DateTime.TryParse(startDate, out var parsedStartDate))
         {
-            var start = parsedStartDate.Date;
-            var end = (!string.IsNullOrEmpty(endDate) && DateTime.TryParse(endDate, out var parsedEndDate))
+            start = parsedStartDate.Date;
+            end = (!string.IsNullOrEmpty(endDate) && DateTime.TryParse(endDate, out var parsedEndDate))
                 ? parsedEndDate.Date.AddDays(1)
-                : start.AddDays(1);
-            query = query.Where(b => b.CreatedAt >= start && b.CreatedAt < end);
+                : start.Value.AddDays(1);
         }
         else if (!string.IsNullOrEmpty(date) && DateTime.TryParse(date, out var parsedDate))
         {
-            var start = parsedDate.Date;
-            var end = start.AddDays(1);
-            query = query.Where(b => b.CreatedAt >= start && b.CreatedAt < end);
+            start = parsedDate.Date;
+            end = start.Value.AddDays(1);
         }
 
-        var bills = await query
-            .OrderByDescending(b => b.CreatedAt)
-            .ToListAsync(cancellationToken);
-
+        var bills = await _billRepository.GetAllWithDetailsAsync(start, end, cancellationToken);
         return bills.Select(b => b.ToDto()).ToList();
     }
 
     public async Task<ServiceResult<BillDto>> CreateBillAsync(int orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems)
-            .Include(o => o.Bill)
-            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
-
+        var order = await _orderRepository.GetByIdAsync(orderId, includeDetails: true, cancellationToken);
         if (order == null)
         {
             return ServiceResult<BillDto>.NotFound("Order not found.");
@@ -93,14 +93,14 @@ public class BillsService : IBillsService
             CreatedAt = DateTime.UtcNow
         };
 
-        _db.Bills.Add(bill);
+        await _billRepository.AddAsync(bill, cancellationToken);
 
         order.Status = "Closed";
         order.UpdatedAt = DateTime.UtcNow;
 
         if (order.DiningTableId.HasValue)
         {
-            var table = await _db.DiningTables.FindAsync(new object[] { order.DiningTableId.Value }, cancellationToken);
+            var table = await _tableRepository.GetByIdAsync(order.DiningTableId.Value, cancellationToken);
             if (table != null)
             {
                 if (table.Name.Contains("(Reopened"))
@@ -114,7 +114,7 @@ public class BillsService : IBillsService
             }
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var tableName = order.DiningTable?.Name ?? "Takeaway";
         await _notifier.NotifyAsync("BillCreated", orderId: bill.OrderId, billId: bill.Id, diningTableId: bill.DiningTableId, tableName: tableName, cancellationToken: cancellationToken);
@@ -135,11 +135,7 @@ public class BillsService : IBillsService
 
     public async Task<ServiceResult<BillDto>> PayBillAsync(int billId, PayBillRequest request, CancellationToken cancellationToken = default)
     {
-        var bill = await _db.Bills
-            .Include(b => b.DiningTable)
-            .Include(b => b.Order)
-            .FirstOrDefaultAsync(b => b.Id == billId, cancellationToken);
-
+        var bill = await _billRepository.GetByIdAsync(billId, includeFullOrderDetails: false, cancellationToken);
         if (bill == null)
         {
             return ServiceResult<BillDto>.NotFound();
@@ -157,14 +153,14 @@ public class BillsService : IBillsService
 
         if (bill.DiningTableId.HasValue)
         {
-            var table = await _db.DiningTables.FindAsync(new object[] { bill.DiningTableId.Value }, cancellationToken);
+            var table = await _tableRepository.GetByIdAsync(bill.DiningTableId.Value, cancellationToken);
             if (table != null)
             {
                 table.Status = table.Name.Contains("(Reopened") ? "Closed" : "Free";
             }
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var tableName = bill.DiningTable?.Name ?? "Takeaway";
         await _notifier.NotifyAsync("BillPaid", orderId: bill.OrderId, billId: bill.Id, diningTableId: bill.DiningTableId, tableName: tableName, cancellationToken: cancellationToken);
@@ -189,11 +185,7 @@ public class BillsService : IBillsService
 
     public async Task<ServiceResult<OrderDto>> SendBillToCaptainAsync(int billId, CancellationToken cancellationToken = default)
     {
-        var bill = await _db.Bills
-            .Include(b => b.DiningTable)
-            .Include(b => b.Order).ThenInclude(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .FirstOrDefaultAsync(b => b.Id == billId, cancellationToken);
-
+        var bill = await _billRepository.GetByIdAsync(billId, includeFullOrderDetails: true, cancellationToken);
         if (bill == null)
         {
             return ServiceResult<OrderDto>.NotFound("Bill not found.");
@@ -212,21 +204,20 @@ public class BillsService : IBillsService
 
         if (order.DiningTableId.HasValue)
         {
-            var originalTable = await _db.DiningTables.FindAsync(new object[] { order.DiningTableId.Value }, cancellationToken);
+            var originalTable = await _tableRepository.GetByIdAsync(order.DiningTableId.Value, cancellationToken);
             if (originalTable != null)
             {
                 await _tablesService.AllocateTableForReopenedOrderAsync(originalTable, order, cancellationToken);
             }
         }
 
-        _db.Bills.Remove(bill);
+        await _billRepository.DeleteAsync(bill, cancellationToken);
 
         order.Status = "Open";
         order.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync(cancellationToken);
-
-        await _db.Entry(order).Reference(o => o.DiningTable).LoadAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _orderRepository.LoadDiningTableAsync(order, cancellationToken);
 
         var dto = order.ToDto();
         await _notifier.NotifyAsync("OrderSentToCaptain", orderId: dto.Id, billId: billId, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
@@ -241,7 +232,7 @@ public class BillsService : IBillsService
             return ServiceResult<BillDto>.Failure("Cannot create a bill with no items.");
         }
 
-        var products = await LoadProductsMapAsync(request.Items, cancellationToken);
+        var products = await _productRepository.GetByIdsMapAsync(request.Items.Select(i => i.ProductId), cancellationToken);
 
         var order = new Order
         {
@@ -259,8 +250,8 @@ public class BillsService : IBillsService
             return ServiceResult<BillDto>.Failure("No valid menu products were found in the order.");
         }
 
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _orderRepository.AddAsync(order, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         bool isPaid = request.IsPaid ?? (!string.Equals(request.PaymentMethod, "unpaid", StringComparison.OrdinalIgnoreCase));
         var finalReceived = isPaid ? (request.AmountReceived ?? subtotal) : (decimal?)null;
@@ -279,8 +270,8 @@ public class BillsService : IBillsService
             CreatedAt = DateTime.UtcNow
         };
 
-        _db.Bills.Add(bill);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _billRepository.AddAsync(bill, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _notifier.NotifyAsync("DirectTakeawayBillCreated", orderId: order.Id, billId: bill.Id, diningTableId: null, tableName: "Takeaway", cancellationToken: cancellationToken);
 
@@ -294,10 +285,7 @@ public class BillsService : IBillsService
             return ServiceResult<BillDto>.Failure("Takeaway order must have at least one item.");
         }
 
-        var bill = await _db.Bills
-            .Include(b => b.Order).ThenInclude(o => o.OrderItems)
-            .FirstOrDefaultAsync(b => b.Id == billId, cancellationToken);
-
+        var bill = await _billRepository.GetByIdWithOrderItemsAsync(billId, cancellationToken);
         if (bill == null)
         {
             return ServiceResult<BillDto>.NotFound("Bill not found.");
@@ -313,11 +301,11 @@ public class BillsService : IBillsService
             return ServiceResult<BillDto>.Failure("Only takeaway bills can be edited directly here.");
         }
 
-        var products = await LoadProductsMapAsync(request.Items, cancellationToken);
+        var products = await _productRepository.GetByIdsMapAsync(request.Items.Select(i => i.ProductId), cancellationToken);
         var order = bill.Order;
 
         var existingItems = order.OrderItems.ToList();
-        _db.OrderItems.RemoveRange(existingItems);
+        await _orderRepository.DeleteItemsRangeAsync(existingItems, cancellationToken);
         order.OrderItems.Clear();
 
         var subtotal = PopulateTakeawayOrderItems(order, request.Items, products);
@@ -332,20 +320,11 @@ public class BillsService : IBillsService
         bill.Subtotal = subtotal;
         bill.TotalAmount = subtotal;
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _notifier.NotifyAsync("TakeawayBillUpdated", orderId: order.Id, billId: bill.Id, diningTableId: null, tableName: "Takeaway", cancellationToken: cancellationToken);
 
         return ServiceResult<BillDto>.Success(BuildTakeawayBillDto(bill, order, products));
-    }
-
-    private async Task<Dictionary<int, Product>> LoadProductsMapAsync(IEnumerable<DirectBillItemRequest> items, CancellationToken cancellationToken)
-    {
-        var productIds = items.Select(i => i.ProductId).Distinct().ToList();
-        return await _db.Products
-            .Include(p => p.Category)
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, cancellationToken);
     }
 
     private static string? NormalizeCustomerName(string? customerName)

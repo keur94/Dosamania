@@ -1,18 +1,26 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class ReportsService : IReportsService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IBillRepository _billRepository;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IExpenseRepository _expenseRepository;
     private readonly ITableCleanupService _cleanupService;
 
-    public ReportsService(DosamaniaDbContext db, ITableCleanupService cleanupService)
+    public ReportsService(
+        IBillRepository billRepository,
+        IOrderRepository orderRepository,
+        IExpenseRepository expenseRepository,
+        ITableCleanupService cleanupService)
     {
-        _db = db;
+        _billRepository = billRepository;
+        _orderRepository = orderRepository;
+        _expenseRepository = expenseRepository;
         _cleanupService = cleanupService;
     }
 
@@ -20,84 +28,30 @@ public class ReportsService : IReportsService
     {
         await _cleanupService.ReleaseStaleUnbilledTablesAsync(cancellationToken);
 
-        DateTime targetDate;
-        if (!string.IsNullOrEmpty(date) && DateTime.TryParse(date, out var parsed))
-        {
-            targetDate = parsed.Date;
-        }
-        else
-        {
-            targetDate = DateTime.UtcNow.Date;
-        }
+        DateTime targetDate = (!string.IsNullOrEmpty(date) && DateTime.TryParse(date, out var parsed))
+            ? parsed.Date
+            : DateTime.UtcNow.Date;
 
         var start = targetDate;
         var end = start.AddDays(1);
 
-        var bills = await _db.Bills
-            .Where(b => b.CreatedAt >= start && b.CreatedAt < end)
-            .ToListAsync(cancellationToken);
+        var bills = await _billRepository.GetByDateRangeAsync(start, end, includeOrderAndTable: false, cancellationToken);
 
         var totalRevenue = bills.Where(b => b.IsPaid).Sum(b => b.AmountReceived ?? b.TotalAmount);
-        var cashRevenue = bills.Where(b => b.IsPaid && (string.Equals(b.PaymentMethod, "cash", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(b.PaymentMethod))).Sum(b => b.AmountReceived ?? b.TotalAmount);
-        var upiRevenue = bills.Where(b => b.IsPaid && string.Equals(b.PaymentMethod, "upi", StringComparison.OrdinalIgnoreCase)).Sum(b => b.AmountReceived ?? b.TotalAmount);
+        var cashRevenue = bills
+            .Where(b => b.IsPaid && (string.Equals(b.PaymentMethod, "cash", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(b.PaymentMethod)))
+            .Sum(b => b.AmountReceived ?? b.TotalAmount);
+        var upiRevenue = bills
+            .Where(b => b.IsPaid && string.Equals(b.PaymentMethod, "upi", StringComparison.OrdinalIgnoreCase))
+            .Sum(b => b.AmountReceived ?? b.TotalAmount);
         var paidBills = bills.Count(b => b.IsPaid);
         var unpaidBills = bills.Count(b => !b.IsPaid);
 
-        var totalExpenses = await _db.Expenses
-            .Where(e => e.Date >= start && e.Date < end)
-            .SumAsync(e => (decimal?)e.Amount, cancellationToken) ?? 0;
-
-        var todayOrders = await _db.Orders
-            .Where(o => o.CreatedAt >= start && o.CreatedAt < end)
-            .CountAsync(cancellationToken);
-
-        var topDishes = await _db.OrderItems
-            .Include(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Include(oi => oi.Order)
-            .Where(oi => oi.Order.CreatedAt >= start && oi.Order.CreatedAt < end)
-            .GroupBy(oi => new
-            {
-                ProductId = oi.ProductId ?? 0,
-                Name = oi.ProductId == null ? (oi.CustomName ?? "Custom Item") : oi.Product!.Name,
-                CategoryName = oi.ProductId == null ? "CUSTOM" : oi.Product!.Category.Name
-            })
-            .Select(g => new TopDishDto
-            {
-                ProductId = g.Key.ProductId,
-                ProductName = g.Key.Name,
-                CategoryName = g.Key.CategoryName,
-                TotalQuantity = g.Sum(x => x.Quantity),
-                TotalRevenue = g.Sum(x => x.Quantity * x.UnitPrice)
-            })
-            .OrderByDescending(d => d.TotalQuantity)
-            .Take(10)
-            .ToListAsync(cancellationToken);
-
-        var categoryBreakdown = await _db.OrderItems
-            .Include(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Include(oi => oi.Order)
-            .Where(oi => oi.Order.CreatedAt >= start && oi.Order.CreatedAt < end)
-            .GroupBy(oi => oi.ProductId == null ? "CUSTOM" : oi.Product!.Category.Name)
-            .Select(g => new CategoryRevenueDto
-            {
-                CategoryName = g.Key,
-                Revenue = g.Sum(x => x.Quantity * x.UnitPrice),
-                ItemCount = g.Sum(x => x.Quantity)
-            })
-            .OrderByDescending(c => c.Revenue)
-            .ToListAsync(cancellationToken);
-
-        var hourlyOrders = await _db.Orders
-            .Where(o => o.CreatedAt >= start && o.CreatedAt < end)
-            .GroupBy(o => o.CreatedAt.Hour)
-            .Select(g => new HourlyOrderDto
-            {
-                Hour = g.Key,
-                OrderCount = g.Count(),
-                Revenue = 0
-            })
-            .OrderBy(h => h.Hour)
-            .ToListAsync(cancellationToken);
+        var totalExpenses = await _expenseRepository.GetTotalAmountAsync(start, end, cancellationToken);
+        var todayOrders = await _orderRepository.CountByDateRangeAsync(start, end, cancellationToken);
+        var topDishes = await _orderRepository.GetTopDishesAsync(start, end, limit: 10, includeExtendedMetrics: false, cancellationToken);
+        var categoryBreakdown = await _orderRepository.GetCategoryBreakdownAsync(start, end, cancellationToken);
+        var hourlyOrders = await _orderRepository.GetHourlyOrdersAsync(start, end, cancellationToken);
 
         return new DailySummaryDto
         {
@@ -122,36 +76,23 @@ public class ReportsService : IReportsService
     {
         await _cleanupService.ReleaseStaleUnbilledTablesAsync(cancellationToken);
 
-        DateTime start;
-        DateTime end;
+        DateTime start = (!string.IsNullOrEmpty(startDate) && DateTime.TryParse(startDate, out var parsedStart))
+            ? parsedStart.Date
+            : DateTime.UtcNow.Date;
 
-        if (!string.IsNullOrEmpty(startDate) && DateTime.TryParse(startDate, out var parsedStart))
-        {
-            start = parsedStart.Date;
-        }
-        else
-        {
-            start = DateTime.UtcNow.Date;
-        }
+        DateTime end = (!string.IsNullOrEmpty(endDate) && DateTime.TryParse(endDate, out var parsedEnd))
+            ? parsedEnd.Date.AddDays(1)
+            : start.AddDays(1);
 
-        if (!string.IsNullOrEmpty(endDate) && DateTime.TryParse(endDate, out var parsedEnd))
-        {
-            end = parsedEnd.Date.AddDays(1);
-        }
-        else
-        {
-            end = start.AddDays(1);
-        }
-
-        var bills = await _db.Bills
-            .Include(b => b.Order)
-            .Include(b => b.DiningTable)
-            .Where(b => b.CreatedAt >= start && b.CreatedAt < end)
-            .ToListAsync(cancellationToken);
+        var bills = await _billRepository.GetByDateRangeAsync(start, end, includeOrderAndTable: true, cancellationToken);
 
         var totalRevenue = bills.Where(b => b.IsPaid).Sum(b => b.AmountReceived ?? b.TotalAmount);
-        var cashRevenue = bills.Where(b => b.IsPaid && (string.Equals(b.PaymentMethod, "cash", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(b.PaymentMethod))).Sum(b => b.AmountReceived ?? b.TotalAmount);
-        var upiRevenue = bills.Where(b => b.IsPaid && string.Equals(b.PaymentMethod, "upi", StringComparison.OrdinalIgnoreCase)).Sum(b => b.AmountReceived ?? b.TotalAmount);
+        var cashRevenue = bills
+            .Where(b => b.IsPaid && (string.Equals(b.PaymentMethod, "cash", StringComparison.OrdinalIgnoreCase) || string.IsNullOrEmpty(b.PaymentMethod)))
+            .Sum(b => b.AmountReceived ?? b.TotalAmount);
+        var upiRevenue = bills
+            .Where(b => b.IsPaid && string.Equals(b.PaymentMethod, "upi", StringComparison.OrdinalIgnoreCase))
+            .Sum(b => b.AmountReceived ?? b.TotalAmount);
         var paidBillsCount = bills.Count(b => b.IsPaid);
         var unpaidBillsCount = bills.Count(b => !b.IsPaid);
 
@@ -161,60 +102,16 @@ public class ReportsService : IReportsService
         var dineInRevenue = dineInBills.Sum(b => b.AmountReceived ?? b.TotalAmount);
         var takeawayRevenue = takeawayBills.Sum(b => b.AmountReceived ?? b.TotalAmount);
 
-        var expensesEntities = await _db.Expenses
-            .Where(e => e.Date >= start && e.Date < end)
-            .OrderByDescending(e => e.Date)
-            .ToListAsync(cancellationToken);
-
+        var expensesEntities = await _expenseRepository.GetAllAsync(start, end, cancellationToken);
         var expensesList = expensesEntities.Select(e => e.ToDto()).ToList();
         var totalExpenses = expensesList.Sum(e => e.Amount);
 
-        var orders = await _db.Orders
-            .Where(o => o.CreatedAt >= start && o.CreatedAt < end)
-            .ToListAsync(cancellationToken);
-
+        var orders = await _orderRepository.GetByDateRangeAsync(start, end, cancellationToken);
         var dineInOrdersCount = orders.Count(o => o.DiningTableId.HasValue);
         var takeawayOrdersCount = orders.Count(o => !o.DiningTableId.HasValue);
 
-        var topDishes = await _db.OrderItems
-            .Include(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Include(oi => oi.Order)
-            .Where(oi => oi.Order.CreatedAt >= start && oi.Order.CreatedAt < end)
-            .GroupBy(oi => new
-            {
-                ProductId = oi.ProductId ?? 0,
-                Name = oi.ProductId == null ? (oi.CustomName ?? "Custom Item") : oi.Product!.Name,
-                CategoryName = oi.ProductId == null ? "CUSTOM" : oi.Product!.Category.Name,
-                ImageUrl = oi.ProductId == null ? null : oi.Product!.ImageUrl
-            })
-            .Select(g => new TopDishDto
-            {
-                ProductId = g.Key.ProductId,
-                ProductName = g.Key.Name,
-                CategoryName = g.Key.CategoryName,
-                ImageUrl = g.Key.ImageUrl,
-                TotalQuantity = g.Sum(x => x.Quantity),
-                TotalRevenue = g.Sum(x => x.Quantity * x.UnitPrice),
-                DineInQuantity = g.Where(x => !x.IsParcel).Sum(x => x.Quantity),
-                ParcelQuantity = g.Where(x => x.IsParcel).Sum(x => x.Quantity)
-            })
-            .OrderByDescending(d => d.TotalQuantity)
-            .Take(15)
-            .ToListAsync(cancellationToken);
-
-        var categoryBreakdown = await _db.OrderItems
-            .Include(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Include(oi => oi.Order)
-            .Where(oi => oi.Order.CreatedAt >= start && oi.Order.CreatedAt < end)
-            .GroupBy(oi => oi.ProductId == null ? "CUSTOM" : oi.Product!.Category.Name)
-            .Select(g => new CategoryRevenueDto
-            {
-                CategoryName = g.Key,
-                Revenue = g.Sum(x => x.Quantity * x.UnitPrice),
-                ItemCount = g.Sum(x => x.Quantity)
-            })
-            .OrderByDescending(c => c.Revenue)
-            .ToListAsync(cancellationToken);
+        var topDishes = await _orderRepository.GetTopDishesAsync(start, end, limit: 15, includeExtendedMetrics: true, cancellationToken);
+        var categoryBreakdown = await _orderRepository.GetCategoryBreakdownAsync(start, end, cancellationToken);
 
         var dailyBreakdown = new List<DailyBreakdownDto>();
         for (var d = start.Date; d < end.Date; d = d.AddDays(1))

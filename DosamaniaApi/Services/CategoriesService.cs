@@ -1,42 +1,36 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
 using DosamaniaApi.Models;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class CategoriesService : ICategoriesService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly ICategoryRepository _categoryRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public CategoriesService(DosamaniaDbContext db)
+    public CategoriesService(
+        ICategoryRepository categoryRepository,
+        IProductRepository productRepository,
+        IUnitOfWork unitOfWork)
     {
-        _db = db;
+        _categoryRepository = categoryRepository;
+        _productRepository = productRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<CategoryDto>> GetAllCategoriesAsync(CancellationToken cancellationToken = default)
     {
-        var categories = await _db.Categories
-            .OrderBy(c => c.SortOrder)
-            .Select(c => new CategoryDto
-            {
-                Id = c.Id,
-                Name = c.Name,
-                SortOrder = c.SortOrder,
-                ProductCount = c.Products.Count(p => p.IsActive)
-            })
-            .ToListAsync(cancellationToken);
-
-        return categories;
+        var categories = await _categoryRepository.GetAllWithProductsAsync(cancellationToken);
+        return categories.Select(c => c.ToDto()).ToList();
     }
 
     public async Task<CategoryDto?> GetCategoryByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        var category = await _db.Categories
-            .Include(c => c.Products)
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-
+        var category = await _categoryRepository.GetByIdAsync(id, includeProducts: true, cancellationToken);
         return category?.ToDto();
     }
 
@@ -53,21 +47,15 @@ public class CategoriesService : ICategoriesService
             SortOrder = request.SortOrder
         };
 
-        _db.Categories.Add(category);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _categoryRepository.AddAsync(category, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return ServiceResult<CategoryDto>.Success(new CategoryDto
-        {
-            Id = category.Id,
-            Name = category.Name,
-            SortOrder = category.SortOrder,
-            ProductCount = 0
-        });
+        return ServiceResult<CategoryDto>.Success(category.ToDto(activeProductCount: 0));
     }
 
     public async Task<ServiceResult<CategoryDto>> UpdateCategoryAsync(int id, UpdateCategoryRequest request, CancellationToken cancellationToken = default)
     {
-        var category = await _db.Categories.FindAsync(new object[] { id }, cancellationToken);
+        var category = await _categoryRepository.GetByIdAsync(id, includeProducts: false, cancellationToken);
         if (category == null)
         {
             return ServiceResult<CategoryDto>.NotFound();
@@ -81,36 +69,30 @@ public class CategoriesService : ICategoriesService
         category.Name = request.Name.Trim();
         category.SortOrder = request.SortOrder;
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _categoryRepository.UpdateAsync(category, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var productCount = await _db.Products
-            .CountAsync(p => p.CategoryId == id && p.IsActive, cancellationToken);
+        var productCount = await _productRepository.CountActiveByCategoryIdAsync(id, cancellationToken);
 
-        return ServiceResult<CategoryDto>.Success(new CategoryDto
-        {
-            Id = category.Id,
-            Name = category.Name,
-            SortOrder = category.SortOrder,
-            ProductCount = productCount
-        });
+        return ServiceResult<CategoryDto>.Success(category.ToDto(activeProductCount: productCount));
     }
 
     public async Task<ServiceResult> DeleteCategoryAsync(int id, CancellationToken cancellationToken = default)
     {
-        var category = await _db.Categories.FindAsync(new object[] { id }, cancellationToken);
+        var category = await _categoryRepository.GetByIdAsync(id, includeProducts: false, cancellationToken);
         if (category == null)
         {
             return ServiceResult.NotFound();
         }
 
-        var hasProducts = await _db.Products.AnyAsync(p => p.CategoryId == id, cancellationToken);
+        var hasProducts = await _productRepository.AnyByCategoryIdAsync(id, cancellationToken);
         if (hasProducts)
         {
             return ServiceResult.Failure("Cannot delete category with associated dishes. Please reassign or delete the dishes first.");
         }
 
-        _db.Categories.Remove(category);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _categoryRepository.DeleteAsync(category, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ServiceResult.Success();
     }

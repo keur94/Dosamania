@@ -1,40 +1,36 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
 using DosamaniaApi.Models;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class UpiQrCodesService : IUpiQrCodesService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IUpiQrCodeRepository _qrCodeRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IPosRealtimeNotifier _notifier;
 
-    public UpiQrCodesService(DosamaniaDbContext db, IPosRealtimeNotifier notifier)
+    public UpiQrCodesService(
+        IUpiQrCodeRepository qrCodeRepository,
+        IUnitOfWork unitOfWork,
+        IPosRealtimeNotifier notifier)
     {
-        _db = db;
+        _qrCodeRepository = qrCodeRepository;
+        _unitOfWork = unitOfWork;
         _notifier = notifier;
     }
 
     public async Task<List<UpiQrCodeDto>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        var items = await _db.UpiQrCodes
-            .OrderByDescending(q => q.IsSelected)
-            .ThenByDescending(q => q.IsActive)
-            .ThenBy(q => q.Id)
-            .ToListAsync(cancellationToken);
-
+        var items = await _qrCodeRepository.GetAllAsync(cancellationToken);
         return items.Select(q => q.ToDto()).ToList();
     }
 
     public async Task<UpiQrCodeDto?> GetSelectedAsync(CancellationToken cancellationToken = default)
     {
-        var selected = await _db.UpiQrCodes
-            .Where(q => q.IsActive && q.IsSelected)
-            .OrderByDescending(q => q.UpdatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-
+        var selected = await _qrCodeRepository.GetSelectedActiveAsync(cancellationToken);
         return selected?.ToDto();
     }
 
@@ -47,20 +43,18 @@ public class UpiQrCodesService : IUpiQrCodesService
         }
 
         var normalizedName = request.Name.Trim();
-        var duplicate = await _db.UpiQrCodes
-            .AnyAsync(q => q.Name.ToLower() == normalizedName.ToLower(), cancellationToken);
+        var duplicate = await _qrCodeRepository.NameExistsAsync(normalizedName, cancellationToken: cancellationToken);
         if (duplicate)
         {
             return ServiceResult<UpiQrCodeDto>.Failure($"A UPI QR scanner named '{normalizedName}' already exists.");
         }
 
-        var hasSelectedActive = await _db.UpiQrCodes
-            .AnyAsync(q => q.IsActive && q.IsSelected, cancellationToken);
+        var hasSelectedActive = await _qrCodeRepository.HasSelectedActiveAsync(cancellationToken);
 
         var shouldSelect = request.IsActive && (request.IsSelected || !hasSelectedActive);
         if (shouldSelect)
         {
-            await ClearAllSelectionsAsync(cancellationToken);
+            await ClearSelectionsAsync(excludingId: null, cancellationToken);
         }
 
         var now = DateTime.UtcNow;
@@ -74,8 +68,8 @@ public class UpiQrCodesService : IUpiQrCodesService
             UpdatedAt = now
         };
 
-        _db.UpiQrCodes.Add(entity);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _qrCodeRepository.AddAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.NotifyAsync("UpiQrCodesUpdated", cancellationToken: cancellationToken);
 
         return ServiceResult<UpiQrCodeDto>.Success(entity.ToDto());
@@ -83,7 +77,7 @@ public class UpiQrCodesService : IUpiQrCodesService
 
     public async Task<ServiceResult<UpiQrCodeDto>> UpdateAsync(int id, UpdateUpiQrCodeRequest request, CancellationToken cancellationToken = default)
     {
-        var entity = await _db.UpiQrCodes.FindAsync(new object[] { id }, cancellationToken);
+        var entity = await _qrCodeRepository.GetByIdAsync(id, cancellationToken);
         if (entity == null)
         {
             return ServiceResult<UpiQrCodeDto>.NotFound("UPI QR scanner not found.");
@@ -96,8 +90,7 @@ public class UpiQrCodesService : IUpiQrCodesService
         }
 
         var normalizedName = request.Name.Trim();
-        var duplicate = await _db.UpiQrCodes
-            .AnyAsync(q => q.Id != id && q.Name.ToLower() == normalizedName.ToLower(), cancellationToken);
+        var duplicate = await _qrCodeRepository.NameExistsAsync(normalizedName, excludingId: id, cancellationToken: cancellationToken);
         if (duplicate)
         {
             return ServiceResult<UpiQrCodeDto>.Failure($"A UPI QR scanner named '{normalizedName}' already exists.");
@@ -119,7 +112,7 @@ public class UpiQrCodesService : IUpiQrCodesService
         }
         else if (request.IsSelected == true)
         {
-            await ClearOtherSelectionsAsync(id, cancellationToken);
+            await ClearSelectionsAsync(excludingId: id, cancellationToken);
             entity.IsSelected = true;
         }
         else if (request.IsSelected == false)
@@ -127,7 +120,8 @@ public class UpiQrCodesService : IUpiQrCodesService
             entity.IsSelected = false;
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _qrCodeRepository.UpdateAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.NotifyAsync("UpiQrCodesUpdated", cancellationToken: cancellationToken);
 
         return ServiceResult<UpiQrCodeDto>.Success(entity.ToDto());
@@ -135,7 +129,7 @@ public class UpiQrCodesService : IUpiQrCodesService
 
     public async Task<ServiceResult<UpiQrCodeDto>> SetActiveAsync(int id, bool isActive, CancellationToken cancellationToken = default)
     {
-        var entity = await _db.UpiQrCodes.FindAsync(new object[] { id }, cancellationToken);
+        var entity = await _qrCodeRepository.GetByIdAsync(id, cancellationToken);
         if (entity == null)
         {
             return ServiceResult<UpiQrCodeDto>.NotFound("UPI QR scanner not found.");
@@ -148,7 +142,8 @@ public class UpiQrCodesService : IUpiQrCodesService
         }
         entity.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _qrCodeRepository.UpdateAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.NotifyAsync("UpiQrCodesUpdated", cancellationToken: cancellationToken);
 
         return ServiceResult<UpiQrCodeDto>.Success(entity.ToDto());
@@ -156,7 +151,7 @@ public class UpiQrCodesService : IUpiQrCodesService
 
     public async Task<ServiceResult<UpiQrCodeDto>> SelectAsync(int id, CancellationToken cancellationToken = default)
     {
-        var entity = await _db.UpiQrCodes.FindAsync(new object[] { id }, cancellationToken);
+        var entity = await _qrCodeRepository.GetByIdAsync(id, cancellationToken);
         if (entity == null)
         {
             return ServiceResult<UpiQrCodeDto>.NotFound("UPI QR scanner not found.");
@@ -167,11 +162,12 @@ public class UpiQrCodesService : IUpiQrCodesService
             return ServiceResult<UpiQrCodeDto>.Failure("Only an active UPI QR scanner can be selected. Please activate it first.");
         }
 
-        await ClearOtherSelectionsAsync(id, cancellationToken);
+        await ClearSelectionsAsync(excludingId: id, cancellationToken);
         entity.IsSelected = true;
         entity.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _qrCodeRepository.UpdateAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.NotifyAsync("UpiQrCodesUpdated", cancellationToken: cancellationToken);
 
         return ServiceResult<UpiQrCodeDto>.Success(entity.ToDto());
@@ -179,33 +175,23 @@ public class UpiQrCodesService : IUpiQrCodesService
 
     public async Task<ServiceResult<bool>> DeleteAsync(int id, CancellationToken cancellationToken = default)
     {
-        var entity = await _db.UpiQrCodes.FindAsync(new object[] { id }, cancellationToken);
+        var entity = await _qrCodeRepository.GetByIdAsync(id, cancellationToken);
         if (entity == null)
         {
             return ServiceResult<bool>.NotFound("UPI QR scanner not found.");
         }
 
-        _db.UpiQrCodes.Remove(entity);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _qrCodeRepository.DeleteAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifier.NotifyAsync("UpiQrCodesUpdated", cancellationToken: cancellationToken);
 
         return ServiceResult<bool>.Success(true);
     }
 
-    private async Task ClearAllSelectionsAsync(CancellationToken cancellationToken)
+    private async Task ClearSelectionsAsync(int? excludingId, CancellationToken cancellationToken)
     {
-        var selected = await _db.UpiQrCodes.Where(q => q.IsSelected).ToListAsync(cancellationToken);
+        var selected = await _qrCodeRepository.GetSelectedAsync(excludingId, cancellationToken);
         foreach (var item in selected)
-        {
-            item.IsSelected = false;
-            item.UpdatedAt = DateTime.UtcNow;
-        }
-    }
-
-    private async Task ClearOtherSelectionsAsync(int keepId, CancellationToken cancellationToken)
-    {
-        var others = await _db.UpiQrCodes.Where(q => q.Id != keepId && q.IsSelected).ToListAsync(cancellationToken);
-        foreach (var item in others)
         {
             item.IsSelected = false;
             item.UpdatedAt = DateTime.UtcNow;

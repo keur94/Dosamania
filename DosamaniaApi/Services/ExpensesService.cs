@@ -1,43 +1,41 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
 using DosamaniaApi.Models;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class ExpensesService : IExpensesService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IExpenseRepository _expenseRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public ExpensesService(DosamaniaDbContext db)
+    public ExpensesService(IExpenseRepository expenseRepository, IUnitOfWork unitOfWork)
     {
-        _db = db;
+        _expenseRepository = expenseRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<ExpenseDto>> GetAllExpensesAsync(string? date, string? startDate, string? endDate, CancellationToken cancellationToken = default)
     {
-        var query = _db.Expenses.AsQueryable();
+        DateTime? start = null;
+        DateTime? end = null;
 
         if (!string.IsNullOrEmpty(startDate) && DateTime.TryParse(startDate, out var parsedStartDate))
         {
-            var start = parsedStartDate.Date;
-            var end = (!string.IsNullOrEmpty(endDate) && DateTime.TryParse(endDate, out var parsedEndDate))
+            start = parsedStartDate.Date;
+            end = (!string.IsNullOrEmpty(endDate) && DateTime.TryParse(endDate, out var parsedEndDate))
                 ? parsedEndDate.Date.AddDays(1)
-                : start.AddDays(1);
-            query = query.Where(e => e.Date >= start && e.Date < end);
+                : start.Value.AddDays(1);
         }
         else if (!string.IsNullOrEmpty(date) && DateTime.TryParse(date, out var parsedDate))
         {
-            var start = parsedDate.Date;
-            var end = start.AddDays(1);
-            query = query.Where(e => e.Date >= start && e.Date < end);
+            start = parsedDate.Date;
+            end = start.Value.AddDays(1);
         }
 
-        var expenses = await query
-            .OrderByDescending(e => e.Date)
-            .ToListAsync(cancellationToken);
-
+        var expenses = await _expenseRepository.GetAllAsync(start, end, cancellationToken);
         return expenses.Select(e => e.ToDto()).ToList();
     }
 
@@ -51,22 +49,22 @@ public class ExpensesService : IExpensesService
             CreatedAt = DateTime.UtcNow
         };
 
-        _db.Expenses.Add(expense);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _expenseRepository.AddAsync(expense, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return expense.ToDto();
     }
 
     public async Task<ServiceResult> DeleteExpenseAsync(int id, CancellationToken cancellationToken = default)
     {
-        var expense = await _db.Expenses.FindAsync(new object[] { id }, cancellationToken);
+        var expense = await _expenseRepository.GetByIdAsync(id, cancellationToken);
         if (expense == null)
         {
             return ServiceResult.NotFound();
         }
 
-        _db.Expenses.Remove(expense);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _expenseRepository.DeleteAsync(expense, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ServiceResult.Success();
     }

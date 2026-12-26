@@ -1,25 +1,37 @@
-using Microsoft.EntityFrameworkCore;
-using DosamaniaApi.Data;
 using DosamaniaApi.DTOs;
 using DosamaniaApi.Mapping;
 using DosamaniaApi.Models;
+using DosamaniaApi.Repositories.Interfaces;
+using DosamaniaApi.Services.Interfaces;
 
 namespace DosamaniaApi.Services;
 
 public class OrdersService : IOrdersService
 {
-    private readonly DosamaniaDbContext _db;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly ITableRepository _tableRepository;
+    private readonly IBillRepository _billRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ITableCleanupService _cleanupService;
     private readonly ITablesService _tablesService;
     private readonly IPosRealtimeNotifier _notifier;
 
     public OrdersService(
-        DosamaniaDbContext db,
+        IOrderRepository orderRepository,
+        IProductRepository productRepository,
+        ITableRepository tableRepository,
+        IBillRepository billRepository,
+        IUnitOfWork unitOfWork,
         ITableCleanupService cleanupService,
         ITablesService tablesService,
         IPosRealtimeNotifier notifier)
     {
-        _db = db;
+        _orderRepository = orderRepository;
+        _productRepository = productRepository;
+        _tableRepository = tableRepository;
+        _billRepository = billRepository;
+        _unitOfWork = unitOfWork;
         _cleanupService = cleanupService;
         _tablesService = tablesService;
         _notifier = notifier;
@@ -28,57 +40,26 @@ public class OrdersService : IOrdersService
     public async Task<List<OrderDto>> GetAllOrdersAsync(string? status, CancellationToken cancellationToken = default)
     {
         await _cleanupService.ReleaseStaleUnbilledTablesAsync(cancellationToken);
-
-        var query = _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .AsQueryable();
-
-        if (!string.IsNullOrEmpty(status))
-        {
-            query = query.Where(o => o.Status == status);
-        }
-
-        var orders = await query
-            .OrderByDescending(o => o.CreatedAt)
-            .ToListAsync(cancellationToken);
-
+        var orders = await _orderRepository.GetAllWithDetailsAsync(status, cancellationToken);
         return orders.Select(o => o.ToDto()).ToList();
     }
 
     public async Task<OrderDto?> GetOrderByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        var order = await _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
-
+        var order = await _orderRepository.GetByIdAsync(id, includeDetails: true, cancellationToken);
         return order?.ToDto();
     }
 
     public async Task<OrderDto?> GetActiveOrderByTableAsync(int tableId, CancellationToken cancellationToken = default)
     {
         await _cleanupService.ReleaseStaleUnbilledTablesAsync(cancellationToken);
-
-        var order = await _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Where(o => o.DiningTableId == tableId && o.Status == "Open")
-            .OrderByDescending(o => o.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-
+        var order = await _orderRepository.GetActiveByTableIdAsync(tableId, cancellationToken);
         return order?.ToDto();
     }
 
     public async Task<OrderDto?> GetActiveTakeawayOrderAsync(CancellationToken cancellationToken = default)
     {
-        var order = await _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Where(o => o.DiningTableId == null && o.Status == "Open")
-            .OrderByDescending(o => o.UpdatedAt ?? o.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-
+        var order = await _orderRepository.GetActiveTakeawayAsync(cancellationToken);
         return order?.ToDto();
     }
 
@@ -88,15 +69,16 @@ public class OrdersService : IOrdersService
 
         if (request.DiningTableId.HasValue)
         {
-            var isAlreadyOccupied = await _db.Orders
-                .AnyAsync(o => o.DiningTableId == request.DiningTableId && o.Status == "Open", cancellationToken);
+            var isAlreadyOccupied = await _orderRepository.HasOpenOrderForTableAsync(
+                request.DiningTableId.Value,
+                cancellationToken: cancellationToken);
 
             if (isAlreadyOccupied)
             {
                 return ServiceResult<OrderDto>.Failure("Table is already occupied with an active order. Please add items to existing order.");
             }
 
-            var table = await _db.DiningTables.FindAsync(new object[] { request.DiningTableId.Value }, cancellationToken);
+            var table = await _tableRepository.GetByIdAsync(request.DiningTableId.Value, cancellationToken);
             if (table != null)
             {
                 table.Status = "Occupied";
@@ -110,10 +92,10 @@ public class OrdersService : IOrdersService
             CreatedAt = DateTime.UtcNow
         };
 
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync(cancellationToken);
+        await _orderRepository.AddAsync(order, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _db.Entry(order).Reference(o => o.DiningTable).LoadAsync(cancellationToken);
+        await _orderRepository.LoadDiningTableAsync(order, cancellationToken);
 
         var dto = order.ToDto();
         await _notifier.NotifyAsync("OrderCreated", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
@@ -123,10 +105,7 @@ public class OrdersService : IOrdersService
 
     public async Task<ServiceResult<OrderDto>> AddItemAsync(int orderId, AddOrderItemRequest request, CancellationToken cancellationToken = default)
     {
-        var order = await _db.Orders
-            .Include(o => o.OrderItems)
-            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
-
+        var order = await _orderRepository.GetByIdWithItemsAsync(orderId, cancellationToken);
         if (order == null)
         {
             return ServiceResult<OrderDto>.NotFound("Order not found.");
@@ -144,7 +123,7 @@ public class OrdersService : IOrdersService
 
         if (request.ProductId.HasValue)
         {
-            var product = await _db.Products.FindAsync(new object[] { request.ProductId.Value }, cancellationToken);
+            var product = await _productRepository.GetByIdAsync(request.ProductId.Value, includeCategory: false, cancellationToken);
             if (product == null)
             {
                 return ServiceResult<OrderDto>.NotFound("Product not found.");
@@ -214,25 +193,23 @@ public class OrdersService : IOrdersService
         }
 
         order.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var updatedOrder = await GetFullOrderAsync(orderId, cancellationToken);
-        var dto = updatedOrder.ToDto();
+        var updatedOrder = await _orderRepository.GetByIdAsync(orderId, includeDetails: true, cancellationToken);
+        var dto = updatedOrder!.ToDto();
         await _notifier.NotifyAsync("OrderItemsUpdated", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
         return ServiceResult<OrderDto>.Success(dto);
     }
 
     public async Task<ServiceResult<OrderDto?>> UpdateItemAsync(int orderId, int itemId, UpdateOrderItemRequest request, CancellationToken cancellationToken = default)
     {
-        var item = await _db.OrderItems
-            .FirstOrDefaultAsync(oi => oi.Id == itemId && oi.OrderId == orderId, cancellationToken);
-
+        var item = await _orderRepository.GetItemAsync(orderId, itemId, cancellationToken);
         if (item == null)
         {
             return ServiceResult<OrderDto?>.NotFound("Order item not found.");
         }
 
-        var order = await _db.Orders.FindAsync(new object[] { orderId }, cancellationToken);
+        var order = await _orderRepository.GetByIdAsync(orderId, includeDetails: false, cancellationToken);
         if (order != null && order.Status == "Closed")
         {
             return ServiceResult<OrderDto?>.Failure("Cannot modify a closed order.");
@@ -266,25 +243,23 @@ public class OrdersService : IOrdersService
             order.UpdatedAt = DateTime.UtcNow;
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var updatedOrder = await GetFullOrderAsync(orderId, cancellationToken);
-        var dto = updatedOrder.ToDto();
+        var updatedOrder = await _orderRepository.GetByIdAsync(orderId, includeDetails: true, cancellationToken);
+        var dto = updatedOrder!.ToDto();
         await _notifier.NotifyAsync("OrderItemsUpdated", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
         return ServiceResult<OrderDto?>.Success(dto);
     }
 
     public async Task<ServiceResult<OrderDto?>> RemoveItemAsync(int orderId, int itemId, CancellationToken cancellationToken = default)
     {
-        var item = await _db.OrderItems
-            .FirstOrDefaultAsync(oi => oi.Id == itemId && oi.OrderId == orderId, cancellationToken);
-
+        var item = await _orderRepository.GetItemAsync(orderId, itemId, cancellationToken);
         if (item == null)
         {
             return ServiceResult<OrderDto?>.NotFound("Order item not found.");
         }
 
-        var order = await _db.Orders.FindAsync(new object[] { orderId }, cancellationToken);
+        var order = await _orderRepository.GetByIdAsync(orderId, includeDetails: false, cancellationToken);
         if (order != null && order.Status == "Closed")
         {
             return ServiceResult<OrderDto?>.Failure("Cannot modify a closed order.");
@@ -293,69 +268,9 @@ public class OrdersService : IOrdersService
         return await DeleteOrderItemAndMaybeReleaseOrderAsync(order, item, cancellationToken);
     }
 
-    private async Task<ServiceResult<OrderDto?>> DeleteOrderItemAndMaybeReleaseOrderAsync(Order? order, OrderItem item, CancellationToken cancellationToken)
-    {
-        int orderId = item.OrderId;
-        _db.OrderItems.Remove(item);
-
-        bool hasRemainingItems = await _db.OrderItems
-            .AnyAsync(oi => oi.OrderId == orderId && oi.Id != item.Id, cancellationToken);
-
-        if (!hasRemainingItems && order != null)
-        {
-            bool hasBill = await _db.Bills.AnyAsync(b => b.OrderId == orderId, cancellationToken);
-            string tableName = "Takeaway";
-            int? diningTableId = order.DiningTableId;
-
-            if (!hasBill)
-            {
-                if (diningTableId.HasValue)
-                {
-                    var table = await _db.DiningTables.FindAsync(new object[] { diningTableId.Value }, cancellationToken);
-                    if (table != null)
-                    {
-                        tableName = table.Name;
-                        await ReleaseTableIfNoOtherOpenOrderAsync(table, orderId, cancellationToken);
-                    }
-                }
-
-                _db.Orders.Remove(order);
-                await _db.SaveChangesAsync(cancellationToken);
-                await _notifier.NotifyAsync("OrderItemsUpdated", orderId: orderId, diningTableId: diningTableId, tableName: tableName, cancellationToken: cancellationToken);
-                return ServiceResult<OrderDto?>.Success(null);
-            }
-        }
-
-        if (order != null)
-        {
-            order.UpdatedAt = DateTime.UtcNow;
-        }
-
-        await _db.SaveChangesAsync(cancellationToken);
-
-        var updatedOrder = await GetFullOrderAsync(orderId, cancellationToken);
-        var dto = updatedOrder.ToDto();
-        await _notifier.NotifyAsync("OrderItemsUpdated", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
-        return ServiceResult<OrderDto?>.Success(dto);
-    }
-
-    private async Task ReleaseTableIfNoOtherOpenOrderAsync(DiningTable table, int excludingOrderId, CancellationToken cancellationToken)
-    {
-        if (table.Name.Contains("(Reopened"))
-        {
-            table.Status = "Closed";
-        }
-        else
-        {
-            bool hasOtherOpenOrder = await _db.Orders
-                .AnyAsync(o => o.DiningTableId == table.Id && o.Status == "Open" && o.Id != excludingOrderId, cancellationToken);
-            table.Status = hasOtherOpenOrder ? "Occupied" : "Free";
-        }
-    }
-
     public async Task<ServiceResult<OrderDto>> CompleteOrderAsync(int orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _db.Orders.FindAsync(new object[] { orderId }, cancellationToken);
+        var order = await _orderRepository.GetByIdAsync(orderId, includeDetails: false, cancellationToken);
         if (order == null)
         {
             return ServiceResult<OrderDto>.NotFound();
@@ -371,29 +286,24 @@ public class OrdersService : IOrdersService
 
         if (order.DiningTableId.HasValue)
         {
-            var table = await _db.DiningTables.FindAsync(new object[] { order.DiningTableId.Value }, cancellationToken);
+            var table = await _tableRepository.GetByIdAsync(order.DiningTableId.Value, cancellationToken);
             if (table != null)
             {
                 await ReleaseTableIfNoOtherOpenOrderAsync(table, order.Id, cancellationToken);
             }
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var updatedOrder = await GetFullOrderAsync(orderId, cancellationToken);
-        var dto = updatedOrder.ToDto();
+        var updatedOrder = await _orderRepository.GetByIdAsync(orderId, includeDetails: true, cancellationToken);
+        var dto = updatedOrder!.ToDto();
         await _notifier.NotifyAsync("BillRequested", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
         return ServiceResult<OrderDto>.Success(dto);
     }
 
     public async Task<ServiceResult<OrderDto>> ReopenOrderAsync(int orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .Include(o => o.Bill)
-            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
-
+        var order = await _orderRepository.GetByIdAsync(orderId, includeDetails: true, cancellationToken);
         if (order == null)
         {
             return ServiceResult<OrderDto>.NotFound("Order not found.");
@@ -406,12 +316,12 @@ public class OrdersService : IOrdersService
 
         if (order.Bill != null)
         {
-            _db.Bills.Remove(order.Bill);
+            await _billRepository.DeleteAsync(order.Bill, cancellationToken);
         }
 
         if (order.DiningTableId.HasValue)
         {
-            var originalTable = await _db.DiningTables.FindAsync(new object[] { order.DiningTableId.Value }, cancellationToken);
+            var originalTable = await _tableRepository.GetByIdAsync(order.DiningTableId.Value, cancellationToken);
             if (originalTable != null)
             {
                 await _tablesService.AllocateTableForReopenedOrderAsync(originalTable, order, cancellationToken);
@@ -421,9 +331,8 @@ public class OrdersService : IOrdersService
         order.Status = "Open";
         order.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync(cancellationToken);
-
-        await _db.Entry(order).Reference(o => o.DiningTable).LoadAsync(cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _orderRepository.LoadDiningTableAsync(order, cancellationToken);
 
         var dto = order.ToDto();
         await _notifier.NotifyAsync("OrderSentToCaptain", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
@@ -431,11 +340,64 @@ public class OrdersService : IOrdersService
         return ServiceResult<OrderDto>.Success(dto);
     }
 
-    private async Task<Order> GetFullOrderAsync(int orderId, CancellationToken cancellationToken)
+    private async Task<ServiceResult<OrderDto?>> DeleteOrderItemAndMaybeReleaseOrderAsync(Order? order, OrderItem item, CancellationToken cancellationToken)
     {
-        return await _db.Orders
-            .Include(o => o.DiningTable)
-            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product).ThenInclude(p => p!.Category)
-            .FirstAsync(o => o.Id == orderId, cancellationToken);
+        int orderId = item.OrderId;
+        await _orderRepository.DeleteItemAsync(item, cancellationToken);
+
+        bool hasRemainingItems = await _orderRepository.HasOtherItemsAsync(orderId, item.Id, cancellationToken);
+
+        if (!hasRemainingItems && order != null)
+        {
+            bool hasBill = await _billRepository.ExistsForOrderAsync(orderId, cancellationToken);
+            string tableName = "Takeaway";
+            int? diningTableId = order.DiningTableId;
+
+            if (!hasBill)
+            {
+                if (diningTableId.HasValue)
+                {
+                    var table = await _tableRepository.GetByIdAsync(diningTableId.Value, cancellationToken);
+                    if (table != null)
+                    {
+                        tableName = table.Name;
+                        await ReleaseTableIfNoOtherOpenOrderAsync(table, orderId, cancellationToken);
+                    }
+                }
+
+                await _orderRepository.DeleteAsync(order, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await _notifier.NotifyAsync("OrderItemsUpdated", orderId: orderId, diningTableId: diningTableId, tableName: tableName, cancellationToken: cancellationToken);
+                return ServiceResult<OrderDto?>.Success(null);
+            }
+        }
+
+        if (order != null)
+        {
+            order.UpdatedAt = DateTime.UtcNow;
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var updatedOrder = await _orderRepository.GetByIdAsync(orderId, includeDetails: true, cancellationToken);
+        var dto = updatedOrder!.ToDto();
+        await _notifier.NotifyAsync("OrderItemsUpdated", orderId: dto.Id, diningTableId: dto.DiningTableId, tableName: dto.TableName, cancellationToken: cancellationToken);
+        return ServiceResult<OrderDto?>.Success(dto);
+    }
+
+    private async Task ReleaseTableIfNoOtherOpenOrderAsync(DiningTable table, int excludingOrderId, CancellationToken cancellationToken)
+    {
+        if (table.Name.Contains("(Reopened"))
+        {
+            table.Status = "Closed";
+        }
+        else
+        {
+            bool hasOtherOpenOrder = await _orderRepository.HasOpenOrderForTableAsync(
+                table.Id,
+                excludingOrderId: excludingOrderId,
+                cancellationToken: cancellationToken);
+            table.Status = hasOtherOpenOrder ? "Occupied" : "Free";
+        }
     }
 }

@@ -2,29 +2,28 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using DosamaniaApi.Models;
+using DosamaniaApi.Options;
+using DosamaniaApi.Services.Interfaces;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace DosamaniaApi.Services;
 
 public class JwtTokenService : IJwtTokenService
 {
-    private readonly IConfiguration _config;
+    private readonly JwtOptions _jwtOptions;
 
-    public JwtTokenService(IConfiguration config)
+    public JwtTokenService(IOptions<JwtOptions> jwtOptions)
     {
-        _config = config;
+        _jwtOptions = jwtOptions.Value;
     }
 
     public string GenerateToken(User user, out DateTime expiresAt)
     {
-        var secretKey = _config["Jwt:Key"] ?? "DosamaniaSuperSecretKeyForJwtAuthentication2026!#SecureTokenKey";
-        var issuer = _config["Jwt:Issuer"] ?? "DosamaniaApi";
-        var audience = _config["Jwt:Audience"] ?? "DosamaniaApp";
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.Key));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        expiresAt = DateTime.UtcNow.AddDays(1); // 24-hour expiration (1 day auto-logout)
+        expiresAt = DateTime.UtcNow.AddDays(_jwtOptions.DurationInDays);
 
         var claims = new List<Claim>
         {
@@ -40,8 +39,8 @@ public class JwtTokenService : IJwtTokenService
         {
             Subject = new ClaimsIdentity(claims),
             Expires = expiresAt,
-            Issuer = issuer,
-            Audience = audience,
+            Issuer = _jwtOptions.Issuer,
+            Audience = _jwtOptions.Audience,
             SigningCredentials = creds
         };
 
