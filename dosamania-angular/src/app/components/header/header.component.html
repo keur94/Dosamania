@@ -22,7 +22,7 @@
       <!-- Brand / Page Indicator -->
       <div class="flex items-center gap-2 min-w-0 px-1">
         <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-primary to-emerald-600 text-on-primary flex items-center justify-center shadow-xs shrink-0">
-          <app-icon name="brand" [size]="18"></app-icon>
+          <app-icon name="brand" [size]="24"></app-icon>
         </div>
         <div class="flex flex-col min-w-0">
           <span class="font-extrabold text-xs sm:text-sm tracking-tight leading-none text-on-surface truncate">Dosamania</span>
@@ -138,8 +138,9 @@
   id="desktopHeader"
   class="hidden lg:flex justify-between items-center gap-4 px-5 xl:px-7 w-full h-16 shrink-0 bg-surface/95 backdrop-blur-md border-b border-outline-variant shadow-xs z-30 transition-colors duration-200">
 
-  <!-- Top Quick-Search Bar (Always available on Laptop 1024px+) -->
-  <div id="quickSearchWrapper" class="relative flex-1 max-w-lg">
+  <!-- Top Quick-Search Bar (POS Terminal only) -->
+  @if (isPosRoute()) {
+    <div id="quickSearchWrapper" class="relative flex-1 max-w-lg">
     <div class="min-h-[48px] flex items-center bg-surface-container-low rounded-xl px-3 border border-outline-variant focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all shadow-2xs">
       <span class="text-on-surface-variant mr-2.5 flex items-center">
         <app-icon name="search" [size]="18"></app-icon>
@@ -213,10 +214,11 @@
         }
       </div>
     }
-  </div>
+    </div>
+  }
 
   <!-- Right Controls (All targets >= 48px x 48px) -->
-  <div class="flex items-center gap-2 shrink-0">
+  <div class="flex items-center gap-2 shrink-0 ml-auto">
     <!-- Theme Toggle Button (>= 48x48px) -->
     <button
       id="themeToggleBtn"

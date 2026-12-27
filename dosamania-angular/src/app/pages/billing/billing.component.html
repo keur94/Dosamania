@@ -128,7 +128,7 @@
             : 'bg-surface-container-lowest border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container-high'"
           class="shrink-0 px-3.5 sm:px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer shadow-xs active:scale-95">
           <span class="material-symbols-outlined text-[16px]">verified</span>
-          <span>Paid Bills Ledger</span>
+          <span>Paid Bills</span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
                 [class]="activeTab() === 'paid' ? 'bg-on-primary/20 text-on-primary' : 'bg-surface-container-high text-primary'">
             {{ paidBills().length }}
@@ -323,12 +323,12 @@
         </div>
       }
 
-      <!-- TAB 2: PAID BILLS LEDGER -->
+      <!-- TAB 2: PAID BILLS -->
       @if (activeTab() === 'paid') {
         <div class="shrink-0 bg-surface-container-lowest border border-outline-variant rounded-2xl p-6 shadow-sm">
           <div class="flex justify-between items-center mb-6">
             <div>
-              <h3 class="text-xl font-bold text-on-surface">Paid Receipts Ledger</h3>
+              <h3 class="text-xl font-bold text-on-surface">Paid Bills</h3>
               <p class="text-xs text-on-surface-variant">Click any bill to view complete order item details and print receipt.</p>
             </div>
             <span class="text-sm font-bold text-primary">Total Revenue: ₹{{ totalPaidAmount().toFixed(2) }}</span>
@@ -362,10 +362,30 @@
                     </td>
                     <td class="p-4 text-xs text-on-surface-variant">{{ bill.paidAt || bill.createdAt | date:'short' }}</td>
                     <td class="p-4 text-xs text-on-surface-variant">{{ bill.items.length }} dishes</td>
-                    <td class="p-4">
-                      <span class="px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
-                        {{ (bill.paymentMethod || 'cash').toUpperCase() }}
-                      </span>
+                    <td class="p-4" (click)="$event.stopPropagation()">
+                      @let method = (bill.paymentMethod || 'cash').toLowerCase();
+                      <div class="inline-flex items-center p-0.5 rounded-lg bg-surface-container-low border border-outline-variant/60" role="group" [attr.aria-label]="'Payment method for bill ' + padId(bill.id)">
+                        <button
+                          type="button"
+                          (click)="onChangePaymentMethod(bill, 'cash', $event)"
+                          [attr.aria-pressed]="method === 'cash'"
+                          [class]="method === 'cash'
+                            ? 'bg-primary text-on-primary shadow-xs font-black'
+                            : 'text-on-surface-variant hover:text-on-surface font-bold'"
+                          class="px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider transition-all cursor-pointer">
+                          Cash
+                        </button>
+                        <button
+                          type="button"
+                          (click)="onChangePaymentMethod(bill, 'upi', $event)"
+                          [attr.aria-pressed]="method === 'upi'"
+                          [class]="method === 'upi'
+                            ? 'bg-primary text-on-primary shadow-xs font-black'
+                            : 'text-on-surface-variant hover:text-on-surface font-bold'"
+                          class="px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider transition-all cursor-pointer">
+                          UPI
+                        </button>
+                      </div>
                     </td>
                     <td class="p-4">
                       <div class="flex flex-col">
@@ -450,7 +470,7 @@
 
       <!-- ITEM DETAILS MODAL (Opens on click of ANY bill) -->
       @if (selectedBill(); as modalBill) {
-        <div class="fixed top-14 bottom-16 lg:inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="fixed top-14 bottom-16 lg:inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
           <div class="bg-surface border border-outline-variant rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-130px)] lg:max-h-[90dvh] my-auto animate-in fade-in zoom-in-95 duration-150">
 
             <!-- Modal Header -->
@@ -583,18 +603,43 @@
                   </button>
                 </div>
               } @else {
-                <div class="flex items-center justify-between">
+                @let modalMethod = (modalBill.paymentMethod || 'cash').toLowerCase();
+                <div class="flex flex-wrap items-center justify-between gap-3">
                   <div class="flex items-center gap-2 text-primary font-bold text-xs">
                     <span class="material-symbols-outlined text-[18px]">check_circle</span>
-                    <span>Paid ₹{{ (modalBill.amountReceived ?? modalBill.totalAmount).toFixed(2) }} via {{ (modalBill.paymentMethod || 'cash').toUpperCase() }}</span>
+                    <span>Paid ₹{{ (modalBill.amountReceived ?? modalBill.totalAmount).toFixed(2) }} via {{ modalMethod.toUpperCase() }}</span>
                     @if (modalBill.amountReceived && modalBill.amountReceived < modalBill.totalAmount) {
                       <span class="text-amber-400 font-semibold">(Concession: ₹{{ (modalBill.totalAmount - modalBill.amountReceived).toFixed(2) }})</span>
                     }
                   </div>
-                  <button (click)="closeBillModal()"
-                          class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-bold transition-colors cursor-pointer">
-                    Close Receipt
-                  </button>
+                  <div class="flex items-center gap-2">
+                    <div class="inline-flex items-center p-0.5 rounded-lg bg-surface border border-outline-variant/60" role="group" aria-label="Change payment mode">
+                      <button
+                        type="button"
+                        (click)="onChangePaymentMethod(modalBill, 'cash')"
+                        [attr.aria-pressed]="modalMethod === 'cash'"
+                        [class]="modalMethod === 'cash'
+                          ? 'bg-primary text-on-primary shadow-xs font-black'
+                          : 'text-on-surface-variant hover:text-on-surface font-bold'"
+                        class="px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider transition-all cursor-pointer">
+                        Cash
+                      </button>
+                      <button
+                        type="button"
+                        (click)="onChangePaymentMethod(modalBill, 'upi')"
+                        [attr.aria-pressed]="modalMethod === 'upi'"
+                        [class]="modalMethod === 'upi'
+                          ? 'bg-primary text-on-primary shadow-xs font-black'
+                          : 'text-on-surface-variant hover:text-on-surface font-bold'"
+                        class="px-2.5 py-1 rounded-md text-[11px] uppercase tracking-wider transition-all cursor-pointer">
+                        UPI
+                      </button>
+                    </div>
+                    <button (click)="closeBillModal()"
+                            class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-bold transition-colors cursor-pointer">
+                      Close Receipt
+                    </button>
+                  </div>
                 </div>
               }
             </div>
@@ -605,7 +650,7 @@
 
       <!-- PENDING REQUESTED ORDER DETAILS MODAL -->
       @if (selectedPendingOrder(); as modalOrder) {
-        <div class="fixed top-14 bottom-16 lg:inset-0 z-40 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+        <div class="fixed top-14 bottom-16 lg:inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
           <div class="bg-surface border border-outline-variant rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-130px)] lg:max-h-[90dvh] my-auto animate-in fade-in zoom-in-95 duration-150">
 
             <div class="p-5 bg-surface-container-low border-b border-outline-variant flex justify-between items-start">
@@ -690,7 +735,7 @@
 
       <!-- DIRECT TAKEAWAY MENU MODAL (Cashier Desk) -->
       @if (showTakeawayModal()) {
-        <div class="fixed top-14 bottom-16 lg:inset-0 z-40 bg-black/70 backdrop-blur-md flex items-center justify-center p-2 sm:p-3 lg:p-6 overflow-y-auto">
+        <div class="fixed top-14 bottom-16 lg:inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-3 lg:p-6 overflow-y-auto">
           <div class="bg-surface border border-outline-variant rounded-2xl w-full max-w-5xl h-[calc(100dvh-130px)] lg:h-[90dvh] shadow-2xl overflow-hidden flex flex-col my-auto animate-in fade-in zoom-in-95 duration-150">
 
             <!-- Takeaway Header -->

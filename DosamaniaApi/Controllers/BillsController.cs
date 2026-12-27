@@ -58,6 +58,22 @@ public class BillsController : ControllerBase
         return Ok(result.Data);
     }
 
+    [HttpPut("{billId}/payment-method")]
+    public async Task<ActionResult<BillDto>> UpdatePaymentMethod(int billId, [FromBody] UpdateBillPaymentMethodRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _billsService.UpdateBillPaymentMethodAsync(billId, request, cancellationToken);
+        if (result.IsNotFound)
+        {
+            return NotFound(result.ErrorMessage);
+        }
+        if (!result.IsSuccess)
+        {
+            return BadRequest(result.ErrorMessage);
+        }
+
+        return Ok(result.Data);
+    }
+
     [HttpPost("{billId}/send-to-captain")]
     public async Task<ActionResult<OrderDto>> SendToCaptain(int billId, CancellationToken cancellationToken)
     {

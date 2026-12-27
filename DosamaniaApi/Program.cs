@@ -2,9 +2,9 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using DosamaniaApi;
 using DosamaniaApi.Data;
 using DosamaniaApi.Hubs;
-using DosamaniaApi.Services;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,20 +24,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddDbContext<DosamaniaDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Application Services
-builder.Services.AddSingleton<IPosRealtimeNotifier, PosRealtimeNotifier>();
-builder.Services.AddScoped<ITableCleanupService, TableCleanupService>();
-builder.Services.AddScoped<ITablesService, TablesService>();
-builder.Services.AddScoped<IOrdersService, OrdersService>();
-builder.Services.AddScoped<IBillsService, BillsService>();
-builder.Services.AddScoped<ICategoriesService, CategoriesService>();
-builder.Services.AddScoped<IExpensesService, ExpensesService>();
-builder.Services.AddScoped<IProductsService, ProductsService>();
-builder.Services.AddScoped<IReportsService, ReportsService>();
-builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
-builder.Services.AddScoped<IUpiQrCodesService, UpiQrCodesService>();
-builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
-builder.Services.AddHostedService<TableAutoReleaseHostedService>();
+// Application Services, Repositories & Options
+builder.Services.AddApplicationServices(builder.Configuration);
 
 // JWT Authentication & Authorization
 var jwtKey = builder.Configuration["Jwt:Key"] ?? "DosamaniaSuperSecretKeyForJwtAuthentication2026!#SecureTokenKey";
@@ -174,8 +162,6 @@ static bool IsAllowedCorsOrigin(
         return false;
     }
 
-    return Uri.TryCreate(normalizedOrigin, UriKind.Absolute, out var uri)
-        && uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
     return uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
         && uri.IsDefaultPort
         && uri.Host.EndsWith(".devtunnels.ms", StringComparison.OrdinalIgnoreCase);

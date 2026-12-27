@@ -31,6 +31,11 @@ public class PayBillRequest
     public string PaymentMethod { get; set; } = "cash";
 }
 
+public class UpdateBillPaymentMethodRequest
+{
+    public string PaymentMethod { get; set; } = string.Empty;
+}
+
 public class DirectBillItemRequest
 {
     public int ProductId { get; set; }

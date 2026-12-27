@@ -93,6 +93,7 @@ export class BillingComponent implements OnInit {
         this.closeBillModal();
       } else if (
         updated.isPaid !== openBill.isPaid ||
+        updated.paymentMethod !== openBill.paymentMethod ||
         updated.totalAmount !== openBill.totalAmount ||
         updated.customerName !== openBill.customerName ||
         updated.items.length !== openBill.items.length
@@ -268,10 +269,6 @@ export class BillingComponent implements OnInit {
         quantity: 1
       }]);
     }
-
-    if (this.takeawaySearch()) {
-      this.takeawaySearch.set('');
-    }
   }
 
   updateTakeawayQty(productId: number, delta: number): void {
@@ -428,6 +425,13 @@ export class BillingComponent implements OnInit {
     if (this.selectedBill()?.id === bill.id) {
       this.closeBillModal();
     }
+  }
+
+  onChangePaymentMethod(bill: BillDto, method: 'cash' | 'upi', event?: Event): void {
+    event?.stopPropagation();
+    const current = (bill.paymentMethod || 'cash').toLowerCase();
+    if (current === method) return;
+    this.api.updateBillPaymentMethod(bill.id, method);
   }
 
   onAddExpense(): void {

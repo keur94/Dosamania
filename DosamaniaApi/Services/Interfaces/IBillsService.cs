@@ -35,6 +35,15 @@ public interface IBillsService
     Task<ServiceResult<BillDto>> PayBillAsync(int billId, PayBillRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Updates the payment method (cash or upi) of an already paid bill.
+    /// </summary>
+    /// <param name="billId">The bill identifier.</param>
+    /// <param name="request">The new payment method payload.</param>
+    /// <param name="cancellationToken">Token used to cancel the asynchronous operation.</param>
+    /// <returns>A service result containing the updated bill DTO.</returns>
+    Task<ServiceResult<BillDto>> UpdateBillPaymentMethodAsync(int billId, UpdateBillPaymentMethodRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes an unpaid bill and reopens its associated order for captain editing.
     /// </summary>
     /// <param name="billId">The bill identifier.</param>

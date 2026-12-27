@@ -203,6 +203,10 @@ export interface PayBillRequest {
   paymentMethod: string;
 }
 
+export interface UpdateBillPaymentMethodRequest {
+  paymentMethod: string;
+}
+
 export interface CreateExpenseRequest {
   description: string;
   amount: number;

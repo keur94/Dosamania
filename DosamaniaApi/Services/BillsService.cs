@@ -183,6 +183,53 @@ public class BillsService : IBillsService
         });
     }
 
+    public async Task<ServiceResult<BillDto>> UpdateBillPaymentMethodAsync(int billId, UpdateBillPaymentMethodRequest request, CancellationToken cancellationToken = default)
+    {
+        var bill = await _billRepository.GetByIdAsync(billId, includeFullOrderDetails: false, cancellationToken);
+        if (bill == null)
+        {
+            return ServiceResult<BillDto>.NotFound("Bill not found.");
+        }
+
+        if (!bill.IsPaid)
+        {
+            return ServiceResult<BillDto>.Failure("Payment method can only be edited for paid bills.");
+        }
+
+        var normalizedMethod = request.PaymentMethod?.Trim().ToLowerInvariant();
+        if (normalizedMethod != "cash" && normalizedMethod != "upi")
+        {
+            return ServiceResult<BillDto>.Failure("Payment method must be 'cash' or 'upi'.");
+        }
+
+        var tableName = bill.DiningTable?.Name ?? "Takeaway";
+
+        if (!string.Equals(bill.PaymentMethod, normalizedMethod, StringComparison.OrdinalIgnoreCase))
+        {
+            bill.PaymentMethod = normalizedMethod;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            await _notifier.NotifyAsync("BillPaid", orderId: bill.OrderId, billId: bill.Id, diningTableId: bill.DiningTableId, tableName: tableName, cancellationToken: cancellationToken);
+        }
+
+        return ServiceResult<BillDto>.Success(new BillDto
+        {
+            Id = bill.Id,
+            OrderId = bill.OrderId,
+            DiningTableId = bill.DiningTableId,
+            TableName = tableName,
+            CustomerName = bill.Order?.CustomerName,
+            Subtotal = bill.Subtotal,
+            Tax = bill.Tax,
+            TotalAmount = bill.TotalAmount,
+            IsPaid = bill.IsPaid,
+            PaymentMethod = bill.PaymentMethod,
+            AmountReceived = bill.AmountReceived,
+            PaidAt = bill.PaidAt,
+            CreatedAt = bill.CreatedAt
+        });
+    }
+
     public async Task<ServiceResult<OrderDto>> SendBillToCaptainAsync(int billId, CancellationToken cancellationToken = default)
     {
         var bill = await _billRepository.GetByIdAsync(billId, includeFullOrderDetails: true, cancellationToken);

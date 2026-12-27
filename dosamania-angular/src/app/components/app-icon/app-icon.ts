@@ -19,11 +19,17 @@ import { AppIconName } from '../../services/nav.service';
       [class]="'shrink-0 ' + className()">
       @switch (name()) {
         @case ('brand') {
-          <path d="M3 17h18" />
-          <path d="M5 17a7 7 0 0 1 14 0" />
-          <path d="M12 6v4" />
-          <path d="M10 6h4" />
-          <path d="M6 20h12" />
+          <!-- Dosamania dosa & 3-bowl plate mark inspired by dosamania-logo.jpeg -->
+          <path d="M5.2 12a6.9 6.9 0 0 1 12.2-4" stroke-width="1.65" />
+          <path d="M6.8 16.2a6.9 6.9 0 0 0 11.2-3.6" stroke-width="1.65" />
+          <circle cx="7.7" cy="9.9" r="1.75" stroke-width="1.55" />
+          <circle cx="11.1" cy="7.5" r="1.75" stroke-width="1.55" />
+          <circle cx="15" cy="7.9" r="1.75" stroke-width="1.55" />
+          <g transform="rotate(-16 12 13.4)">
+            <rect x="2.2" y="10.8" width="19.6" height="5.2" rx="2.1" fill="currentColor" fill-opacity="0.18" stroke-width="1.75" />
+            <path d="M7.2 11.1c1.3 1.5 1.3 3.1 0 4.6" stroke-width="1.35" />
+            <path d="M16.8 11.1c-1.3 1.5-1.3 3.1 0 4.6" stroke-width="1.35" />
+          </g>
         }
         @case ('pos') {
           <rect x="3" y="4" width="18" height="12" rx="2" />

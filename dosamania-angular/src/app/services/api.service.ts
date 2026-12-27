@@ -6,7 +6,7 @@ import {
   TableDto, ProductDto, CategoryDto, OrderDto, OrderItemDto,
   BillDto, ExpenseDto, DailySummaryDto, DateRangeReportDto,
   CreateOrderRequest, AddOrderItemRequest, UpdateOrderItemRequest,
-  PayBillRequest, CreateExpenseRequest,
+  PayBillRequest, UpdateBillPaymentMethodRequest, CreateExpenseRequest,
   CreateCategoryRequest, UpdateCategoryRequest,
   CreateProductRequest, UpdateProductRequest,
   DirectTakeawayBillRequest, UpdateTakeawayBillItemsRequest, PosSyncEvent
@@ -637,6 +637,19 @@ export class ApiService {
         this.loadTables();
       },
       error: err => this.showToast(err.error || 'Failed to pay bill', 'error')
+    });
+  }
+
+  updateBillPaymentMethod(billId: number, paymentMethod: 'cash' | 'upi', callback?: (bill: BillDto) => void): void {
+    const req: UpdateBillPaymentMethodRequest = { paymentMethod };
+    this.http.put<BillDto>(`${API}/bills/${billId}/payment-method`, req).subscribe({
+      next: bill => {
+        const billNum = String(bill.id).padStart(3, '0');
+        this.showToast(`Bill #BILL-${billNum} payment mode updated to ${bill.paymentMethod?.toUpperCase()}`);
+        this.loadBills(this.billsFilter.startDate, this.billsFilter.endDate);
+        if (callback) callback(bill);
+      },
+      error: err => this.showToast(this.extractErrorMessage(err, 'Failed to update payment method'), 'error')
     });
   }
 
