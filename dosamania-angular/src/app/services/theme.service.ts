@@ -4,7 +4,7 @@ const THEME_STORAGE_KEY = 'dosamania-theme';
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
-  readonly isDark = signal<boolean>(true);
+  readonly isDark = signal<boolean>(false);
 
   constructor() {
     this.initTheme();
@@ -29,8 +29,8 @@ export class ThemeService {
     if (saved === 'light' || saved === 'dark') {
       this.applyTheme(saved === 'dark', false);
     } else {
-      // High-contrast dark theme by default for dim dining rooms & kitchen monitors
-      this.applyTheme(true, false);
+      // Light theme by default; users can opt into dark mode via the toggle
+      this.applyTheme(false, false);
     }
   }
 

@@ -1,21 +1,21 @@
 <!doctype html>
-<html class="dark" lang="en">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Dosamania - Restaurant Management System</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
   <script>
     (function () {
       try {
         var saved = localStorage.getItem('dosamania-theme');
-        var scheme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+        var scheme = (saved === 'light' || saved === 'dark') ? saved : 'light';
         var meta = document.querySelector('meta[name="color-scheme"]');
         if (meta) meta.setAttribute('content', scheme);
         document.documentElement.classList.toggle('dark', scheme === 'dark');
       } catch (e) {
-        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('dark');
       }
     })();
   </script>

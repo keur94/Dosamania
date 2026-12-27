@@ -181,18 +181,45 @@ export class ApiService {
     });
   }
 
+  private productsLoaded = false;
+  private productsLoading = false;
+  private categoriesLoaded = false;
+  private categoriesLoading = false;
+
   // --- Products ---
-  loadProducts(): void {
+  loadProducts(force: boolean = false): void {
+    if (!force && (this.productsLoaded || this.productsLoading)) {
+      return;
+    }
+    this.productsLoading = true;
     this.http.get<ProductDto[]>(`${API}/products`).subscribe({
-      next: data => this.products.set(data),
-      error: err => console.error('Failed to load products', err)
+      next: data => {
+        this.products.set(data);
+        this.productsLoaded = true;
+        this.productsLoading = false;
+      },
+      error: err => {
+        this.productsLoading = false;
+        console.error('Failed to load products', err);
+      }
     });
   }
 
-  loadCategories(): void {
+  loadCategories(force: boolean = false): void {
+    if (!force && (this.categoriesLoaded || this.categoriesLoading)) {
+      return;
+    }
+    this.categoriesLoading = true;
     this.http.get<CategoryDto[]>(`${API}/categories`).subscribe({
-      next: data => this.categories.set(data),
-      error: err => console.error('Failed to load categories', err)
+      next: data => {
+        this.categories.set(data);
+        this.categoriesLoaded = true;
+        this.categoriesLoading = false;
+      },
+      error: err => {
+        this.categoriesLoading = false;
+        console.error('Failed to load categories', err);
+      }
     });
   }
 
@@ -201,7 +228,7 @@ export class ApiService {
     return this.http.post<CategoryDto>(`${API}/categories`, req).pipe(
       tap(() => {
         this.showToast('Category created successfully');
-        this.loadCategories();
+        this.loadCategories(true);
       })
     );
   }
@@ -210,8 +237,8 @@ export class ApiService {
     return this.http.put<CategoryDto>(`${API}/categories/${id}`, req).pipe(
       tap(() => {
         this.showToast('Category updated successfully');
-        this.loadCategories();
-        this.loadProducts();
+        this.loadCategories(true);
+        this.loadProducts(true);
       })
     );
   }
@@ -221,7 +248,7 @@ export class ApiService {
       tap({
         next: () => {
           this.showToast('Category deleted');
-          this.loadCategories();
+          this.loadCategories(true);
         },
         error: (err) => {
           this.showToast(err.error?.message || 'Failed to delete category', 'error');
@@ -234,8 +261,8 @@ export class ApiService {
     return this.http.post<ProductDto>(`${API}/products`, req).pipe(
       tap(() => {
         this.showToast('Dish created successfully');
-        this.loadProducts();
-        this.loadCategories();
+        this.loadProducts(true);
+        this.loadCategories(true);
       })
     );
   }
@@ -244,8 +271,8 @@ export class ApiService {
     return this.http.put<ProductDto>(`${API}/products/${id}`, req).pipe(
       tap(() => {
         this.showToast('Dish updated successfully');
-        this.loadProducts();
-        this.loadCategories();
+        this.loadProducts(true);
+        this.loadCategories(true);
       })
     );
   }
@@ -254,8 +281,8 @@ export class ApiService {
     return this.http.delete<void>(`${API}/products/${id}`).pipe(
       tap(() => {
         this.showToast('Dish deactivated');
-        this.loadProducts();
-        this.loadCategories();
+        this.loadProducts(true);
+        this.loadCategories(true);
       })
     );
   }
@@ -617,12 +644,23 @@ export class ApiService {
   createBill(orderId: number): void {
     this.http.post<BillDto>(`${API}/bills/${orderId}`, {}).subscribe({
       next: bill => {
+        const sourceOrder = this.orders().find(o => o.id === orderId);
+        const hydratedBill: BillDto = {
+          ...bill,
+          items: bill.items && bill.items.length > 0 ? bill.items : (sourceOrder?.items ?? [])
+        };
+
+        // Atomically replace the pending order card with the new unpaid bill card
+        // so both boxes never appear side-by-side while background reloads complete.
+        this.orders.update(list => list.filter(o => o.id !== orderId));
+        this.bills.update(list => list.some(b => b.id === hydratedBill.id) ? list : [hydratedBill, ...list]);
+
         this.showToast(`Bill #${bill.id} created — ₹${bill.totalAmount.toFixed(2)}`);
         this.lastServerOrderByTable.set(this.tableKey(bill.diningTableId ?? null), null);
         this.currentOrder.set(null);
-        this.loadTables();
-        this.loadBills(this.billsFilter.startDate, this.billsFilter.endDate);
-        this.loadOrders();
+        this.loadTables(true);
+        this.loadBills(this.billsFilter.startDate, this.billsFilter.endDate, true);
+        this.loadOrders(undefined, true);
       },
       error: err => this.showToast(err.error || 'Failed to create bill', 'error')
     });

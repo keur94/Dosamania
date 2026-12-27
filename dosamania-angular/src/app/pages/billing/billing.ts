@@ -62,10 +62,13 @@ export class BillingComponent implements OnInit {
   });
 
   // Pending requested orders ready for bill generation (ignore tables not billed for 10+ hours)
+  // Also exclude any order that already has a bill loaded so both cards never appear together.
   pendingOrders = computed(() => {
     const cutoffMs = Date.now() - 10 * 60 * 60 * 1000;
+    const billedOrderIds = new Set(this.api.bills().map(b => b.orderId));
     return this.api.orders().filter(o => {
       if (o.status !== 'Completed') return false;
+      if (billedOrderIds.has(o.id)) return false;
       if (o.diningTableId) {
         const createdMs = new Date(o.createdAt.endsWith('Z') || o.createdAt.includes('+') ? o.createdAt : `${o.createdAt}Z`).getTime();
         if (createdMs <= cutoffMs) return false;
@@ -154,15 +157,29 @@ export class BillingComponent implements OnInit {
     this.refresh();
   }
 
+  openExpensesTab(): void {
+    this.activeTab.set('expenses');
+    this.loadExpensesForCurrentFilter();
+  }
+
+  private loadExpensesForCurrentFilter(): void {
+    if (this.startDate && this.endDate) {
+      this.api.loadExpenses(this.startDate, this.endDate);
+    } else {
+      this.api.loadExpenses();
+    }
+  }
+
   refresh(): void {
     if (this.startDate && this.endDate) {
       this.api.loadBills(this.startDate, this.endDate);
-      this.api.loadExpenses(this.startDate, this.endDate);
     } else {
       this.api.loadBills();
-      this.api.loadExpenses();
     }
     this.api.loadOrders();
+    if (this.activeTab() === 'expenses') {
+      this.loadExpensesForCurrentFilter();
+    }
   }
 
   // Settlement custom amount in Bill modal
