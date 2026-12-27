@@ -1,12 +1,21 @@
-import { Component, ChangeDetectionStrategy, inject, signal, ViewChild, ElementRef } from '@angular/core';
+import {
+  Component,
+  ChangeDetectionStrategy,
+  ElementRef,
+  ViewChild,
+  computed,
+  inject,
+  signal
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { DosaInteractionState, DosaSceneComponent } from './dosa-scene/dosa-scene';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, DosaSceneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './login.component.html'
 })
@@ -22,6 +31,15 @@ export class LoginComponent {
   showPassword = signal(false);
   isLoading = signal(false);
   errorMessage = signal<string | null>(null);
+  focusedField = signal<'none' | 'username' | 'password'>('none');
+
+  readonly dosaState = computed<DosaInteractionState>(() => {
+    if (this.isLoading()) return 'loading';
+    if (this.errorMessage()) return 'error';
+    if (this.focusedField() === 'password') return 'password';
+    if (this.focusedField() === 'username') return 'typing';
+    return 'idle';
+  });
 
   togglePassword(): void {
     this.showPassword.update(v => !v);

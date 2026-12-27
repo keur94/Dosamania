@@ -1,0 +1,104 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-stage {
+  perspective: 1200px;
+}
+
+.hero-parallax {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease;
+}
+
+.hero-frame {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center 52%;
+  pointer-events: none;
+  user-select: none;
+  will-change: opacity, transform, clip-path;
+}
+
+/* Slow cinematic Ken Burns push-in for the base crispy dosa */
+@keyframes hero-zoom-in {
+  0% {
+    transform: scale(1.18) translateY(2%);
+  }
+  100% {
+    transform: scale(1.02) translateY(0%);
+  }
+}
+
+.animate-hero-zoom {
+  animation: hero-zoom-in 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Smooth crossfade for falling cheese layer */
+.layer-cheese {
+  opacity: 0;
+  transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.layer-cheese.is-visible {
+  opacity: 1;
+}
+
+/* Left-to-right creamy mayonnaise drizzle wipe + smooth blend */
+.layer-final {
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    opacity 0.65s ease,
+    clip-path 1.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.layer-final.is-visible {
+  opacity: 1;
+  clip-path: inset(0 0% 0 0);
+}
+
+/* Subtle error shake */
+@keyframes hero-error-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(4px); }
+}
+
+.is-error-shake {
+  animation: hero-error-shake 0.42s ease;
+}
+
+@keyframes hero-pulse-glow {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.55; }
+}
+
+.animate-hero-loading {
+  animation: hero-pulse-glow 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-hero-zoom,
+  .is-error-shake,
+  .animate-hero-loading {
+    animation: none !important;
+  }
+  .layer-cheese,
+  .layer-final,
+  .hero-parallax {
+    transition: none !important;
+  }
+  .layer-final {
+    clip-path: none !important;
+  }
+}

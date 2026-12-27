@@ -1,0 +1,85 @@
+<div
+  class="hero-stage relative w-full h-full overflow-hidden select-none bg-[#0b1320]"
+  [class.is-error-shake]="errorShake()">
+
+  <!-- Interactive 3D-Tilt Photorealistic Frame Stack -->
+  <div
+    class="hero-parallax relative w-full h-full"
+    [style.transform]="parallaxTransform()"
+    [style.filter]="stageFilter()">
+
+    <!-- Frame 1: Plain Crispy Golden Masala Dosa (Zoom-In) -->
+    <img
+      src="/images/login-hero/dosa-01-plain.jpg"
+      alt="Crispy golden Masala Dosa on banana leaf"
+      class="hero-frame"
+      [class.animate-hero-zoom]="phase() >= 1"
+      decoding="sync"
+      fetchpriority="high" />
+
+    <!-- Frame 2: Pixel-aligned Falling & Melting Shredded Cheese -->
+    <img
+      src="/images/login-hero/dosa-02-cheese.jpg"
+      alt="Shredded golden cheddar and mozzarella cheese falling onto hot dosa"
+      class="hero-frame layer-cheese"
+      [class.is-visible]="phase() >= 2"
+      [class.animate-hero-zoom]="phase() >= 1"
+      decoding="async" />
+
+    <!-- Frame 3: Pixel-aligned Melted Cheese + Creamy Mayo Drizzle + Butter + Herbs -->
+    <img
+      src="/images/login-hero/dosa-03-final.jpg"
+      alt="Finished Cheese and Mayonnaise Masala Dosa with butter and fresh coriander"
+      class="hero-frame layer-final"
+      [class.is-visible]="phase() >= 3"
+      [class.animate-hero-zoom]="phase() >= 1"
+      decoding="async" />
+
+    <!-- Subtle Dynamic Specular Light Sheen Tracking Cursor -->
+    <div
+      class="pointer-events-none absolute inset-0 mix-blend-soft-light transition-opacity duration-300"
+      [style.background]="sheenGradient()">
+    </div>
+  </div>
+
+  <!-- Live Soft Rising Steam & Warm Spice Sparkle Canvas -->
+  <canvas
+    #steamCanvas
+    class="pointer-events-none absolute inset-0 w-full h-full"
+    aria-hidden="true">
+  </canvas>
+
+  <!-- Loading Energy Pulse Overlay -->
+  @if (interactionState() === 'loading') {
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-tr from-emerald-500/20 via-amber-400/15 to-transparent animate-hero-loading"></div>
+  }
+
+  <!-- Error Flash Edge -->
+  @if (errorShake()) {
+    <div class="pointer-events-none absolute inset-0 shadow-[inset_0_0_90px_rgba(244,63,94,0.55)]"></div>
+  }
+
+  <!-- Subtle Cinema Vignette -->
+  <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_52%_48%,transparent_48%,rgba(2,12,10,0.45)_100%)]"></div>
+
+  <!-- Replay Button -->
+  @if (phase() >= 4) {
+    <button
+      type="button"
+      (click)="replaySequence()"
+      class="absolute top-4 right-4 lg:top-7 lg:right-7 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 text-[11px] font-bold text-white shadow-lg cursor-pointer transition-all active:scale-95">
+      <span class="material-symbols-outlined text-[15px] text-emerald-300">replay</span>
+      <span>Replay</span>
+    </button>
+  }
+
+  <!-- Bottom Sequence Progress Bar (During Intro) -->
+  @if (phase() < 4) {
+    <div class="pointer-events-none absolute bottom-0 left-0 right-0 h-1 bg-white/15 overflow-hidden">
+      <div
+        class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-orange-400 transition-all duration-700 ease-out"
+        [style.width.%]="progressPercent()">
+      </div>
+    </div>
+  }
+</div>

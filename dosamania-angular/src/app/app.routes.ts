@@ -6,13 +6,16 @@ import { BillingComponent } from './pages/billing/billing';
 import { DailySummaryComponent } from './pages/daily-summary/daily-summary';
 import { MenuManagementComponent } from './pages/menu-management/menu-management';
 import { KdsComponent } from './pages/kds/kds';
-import { LoginComponent } from './pages/login/login';
 import { UserManagementComponent } from './pages/user-management/user-management';
 import { UpiQrManagementComponent } from './pages/upi-qr-management/upi-qr-management';
 import { authGuard, loginGuard } from './guards/auth.guard';
 
 export const routes: Routes = [
-  { path: 'login', component: LoginComponent, canActivate: [loginGuard] },
+  {
+    path: 'login',
+    loadComponent: () => import('./pages/login/login').then(m => m.LoginComponent),
+    canActivate: [loginGuard]
+  },
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   { path: 'dashboard', component: DashboardComponent, canActivate: [authGuard] },
   { path: 'pos', component: PosOrderComponent, canActivate: [authGuard] },
